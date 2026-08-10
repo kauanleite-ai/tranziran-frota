@@ -100,6 +100,13 @@ CREATE INDEX IF NOT EXISTS usuario_setores_setor_idx
     ON usuario_setores(setor_id);
 
 
+-- Garante no máximo um setor principal ativo por usuário.
+CREATE UNIQUE INDEX IF NOT EXISTS usuario_setores_principal_unico_idx
+    ON usuario_setores(user_id)
+    WHERE principal = TRUE
+      AND ativo = TRUE;
+
+
 -- ============================================================
 -- 4. USUARIO x MODULO
 -- ============================================================
@@ -265,9 +272,9 @@ CREATE TABLE IF NOT EXISTS ordens_trabalho (
         REFERENCES setores(id)
         ON DELETE RESTRICT,
 
-    modulo_id UUID
+    modulo_id UUID NOT NULL
         REFERENCES modulos(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     checklist_id UUID
         REFERENCES checklists(id)
@@ -367,6 +374,20 @@ CREATE INDEX IF NOT EXISTS ordens_trabalho_abertas_idx
     WHERE status NOT IN ('concluida', 'cancelada');
 
 
+-- Uma ocorrência não pode possuir duas OTs ativas
+-- para o mesmo setor.
+CREATE UNIQUE INDEX IF NOT EXISTS ordens_trabalho_ocorrencia_setor_unica_idx
+    ON ordens_trabalho(
+        ocorrencia_id,
+        setor_id
+    )
+    WHERE ocorrencia_id IS NOT NULL
+      AND status NOT IN (
+          'concluida',
+          'cancelada'
+      );
+
+
 -- ============================================================
 -- 8. HISTORICO DE ORDEM DE TRABALHO
 -- ============================================================
@@ -418,9 +439,9 @@ CREATE TABLE IF NOT EXISTS regras_roteamento (
         REFERENCES setores(id)
         ON DELETE RESTRICT,
 
-    modulo_id UUID
+    modulo_id UUID NOT NULL
         REFERENCES modulos(id)
-        ON DELETE SET NULL,
+        ON DELETE RESTRICT,
 
     resposta_gatilho TEXT NOT NULL DEFAULT 'nao_ok',
 
@@ -568,6 +589,55 @@ AS $$
 $$;
 
 
+CREATE OR REPLACE FUNCTION usuario_pode_modulo_id(
+    p_modulo_id UUID,
+    p_acao TEXT
+)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT
+        get_user_perfil() = 'admin'
+
+        OR EXISTS (
+            SELECT 1
+            FROM usuario_modulos um
+
+            INNER JOIN modulos m
+                ON m.id = um.modulo_id
+
+            WHERE um.user_id = auth.uid()
+              AND um.modulo_id = p_modulo_id
+              AND um.ativo = TRUE
+              AND m.ativo = TRUE
+
+              AND CASE p_acao
+
+                    WHEN 'visualizar'
+                        THEN um.pode_visualizar
+
+                    WHEN 'criar'
+                        THEN um.pode_criar
+
+                    WHEN 'editar'
+                        THEN um.pode_editar
+
+                    WHEN 'aprovar'
+                        THEN um.pode_aprovar
+
+                    WHEN 'excluir'
+                        THEN um.pode_excluir
+
+                    ELSE FALSE
+
+                  END
+        );
+$$;
+
+
 CREATE OR REPLACE FUNCTION usuario_tem_modulo(
     p_codigo TEXT
 )
@@ -592,6 +662,92 @@ AS $$
               AND m.codigo = p_codigo
         );
 $$;
+
+
+-- ============================================================
+-- 11A. CONSISTÊNCIA ENTRE SETOR E MÓDULO
+-- ============================================================
+
+CREATE OR REPLACE FUNCTION trg_validar_setor_modulo()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+    v_setor_id UUID;
+BEGIN
+
+    IF NEW.modulo_id IS NULL THEN
+        RETURN NEW;
+    END IF;
+
+    SELECT m.setor_id
+      INTO v_setor_id
+
+      FROM modulos m
+
+     WHERE m.id = NEW.modulo_id
+       AND m.ativo = TRUE;
+
+
+    IF v_setor_id IS NULL THEN
+
+        RAISE EXCEPTION
+            'Módulo inválido ou inativo: %',
+            NEW.modulo_id;
+
+    END IF;
+
+
+    IF NEW.setor_id IS NULL THEN
+
+        NEW.setor_id := v_setor_id;
+
+    ELSIF NEW.setor_id IS DISTINCT FROM v_setor_id THEN
+
+        RAISE EXCEPTION
+            'O módulo % não pertence ao setor %.',
+            NEW.modulo_id,
+            NEW.setor_id;
+
+    END IF;
+
+
+    RETURN NEW;
+
+END;
+$$;
+
+
+DROP TRIGGER IF EXISTS validar_setor_modulo_eventos_vida
+    ON eventos_vida;
+
+CREATE TRIGGER validar_setor_modulo_eventos_vida
+BEFORE INSERT OR UPDATE OF setor_id, modulo_id
+ON eventos_vida
+FOR EACH ROW
+EXECUTE FUNCTION trg_validar_setor_modulo();
+
+
+DROP TRIGGER IF EXISTS validar_setor_modulo_ordens_trabalho
+    ON ordens_trabalho;
+
+CREATE TRIGGER validar_setor_modulo_ordens_trabalho
+BEFORE INSERT OR UPDATE OF setor_id, modulo_id
+ON ordens_trabalho
+FOR EACH ROW
+EXECUTE FUNCTION trg_validar_setor_modulo();
+
+
+DROP TRIGGER IF EXISTS validar_setor_modulo_regras_roteamento
+    ON regras_roteamento;
+
+CREATE TRIGGER validar_setor_modulo_regras_roteamento
+BEFORE INSERT OR UPDATE OF setor_id, modulo_id
+ON regras_roteamento
+FOR EACH ROW
+EXECUTE FUNCTION trg_validar_setor_modulo();
 
 
 -- ============================================================
@@ -670,8 +826,8 @@ BEGIN
             NEW.status,
             'Ordem de trabalho criada.',
             COALESCE(
-                NEW.aberta_por,
-                auth.uid()
+                auth.uid(),
+                NEW.aberta_por
             )
         );
 
@@ -693,9 +849,10 @@ BEGIN
             OLD.status,
             NEW.status,
             COALESCE(
+                auth.uid(),
                 NEW.concluida_por,
                 NEW.responsavel_id,
-                auth.uid()
+                NEW.aberta_por
             )
         );
 
@@ -812,9 +969,10 @@ BEGIN
             NEW.id,
             NEW.km_abertura,
             COALESCE(
+                auth.uid(),
                 NEW.concluida_por,
                 NEW.responsavel_id,
-                auth.uid()
+                NEW.aberta_por
             ),
             NOW(),
             jsonb_build_object(
@@ -949,6 +1107,21 @@ AFTER UPDATE
 ON veiculos
 FOR EACH ROW
 EXECUTE FUNCTION trg_veiculo_status_operacional_historico();
+
+
+-- ============================================================
+-- 15A. HARDENING DO PERFIL LEGADO
+-- ============================================================
+
+-- A policy antiga permitia ao usuário atualizar qualquer coluna
+-- da própria linha, inclusive o perfil de acesso.
+--
+-- O aplicativo atual não depende dessa escrita.
+-- Administradores continuam cobertos por
+-- admin_manage_usuarios_perfis.
+
+DROP POLICY IF EXISTS "self_update_usuarios_perfis"
+    ON usuarios_perfis;
 
 
 -- ============================================================
@@ -1149,12 +1322,11 @@ TO authenticated
 WITH CHECK (
     usuario_id = auth.uid()
 
-    OR usuario_id IS NULL
+    AND modulo_id IS NOT NULL
 
-    OR get_user_perfil() IN (
-        'admin',
-        'gestor',
-        'frota'
+    AND usuario_pode_modulo_id(
+        modulo_id,
+        'criar'
     )
 );
 
@@ -1185,8 +1357,23 @@ TO authenticated
 WITH CHECK (
     EXISTS (
         SELECT 1
+
         FROM eventos_vida ev
+
         WHERE ev.id = evento_id
+          AND ev.modulo_id IS NOT NULL
+
+          AND (
+                usuario_pode_modulo_id(
+                    ev.modulo_id,
+                    'criar'
+                )
+
+                OR usuario_pode_modulo_id(
+                    ev.modulo_id,
+                    'editar'
+                )
+              )
     )
 );
 
@@ -1209,8 +1396,6 @@ USING (
         'auditor'
     )
 
-    OR usuario_tem_setor(setor_id)
-
     OR usuario_tem_modulo_id(modulo_id)
 );
 
@@ -1225,10 +1410,9 @@ TO authenticated
 WITH CHECK (
     aberta_por = auth.uid()
 
-    OR get_user_perfil() IN (
-        'admin',
-        'gestor',
-        'frota'
+    AND usuario_pode_modulo_id(
+        modulo_id,
+        'criar'
     )
 );
 
@@ -1241,24 +1425,16 @@ ON ordens_trabalho
 FOR UPDATE
 TO authenticated
 USING (
-    get_user_perfil() IN (
-        'admin',
-        'gestor'
+    usuario_pode_modulo_id(
+        modulo_id,
+        'editar'
     )
-
-    OR usuario_tem_setor(setor_id)
-
-    OR usuario_tem_modulo_id(modulo_id)
 )
 WITH CHECK (
-    get_user_perfil() IN (
-        'admin',
-        'gestor'
+    usuario_pode_modulo_id(
+        modulo_id,
+        'editar'
     )
-
-    OR usuario_tem_setor(setor_id)
-
-    OR usuario_tem_modulo_id(modulo_id)
 );
 
 
@@ -1289,7 +1465,15 @@ CREATE POLICY "regras_roteamento_select"
 ON regras_roteamento
 FOR SELECT
 TO authenticated
-USING (TRUE);
+USING (
+    get_user_perfil() IN (
+        'admin',
+        'gestor',
+        'frota'
+    )
+
+    OR usuario_tem_modulo_id(modulo_id)
+);
 
 
 DROP POLICY IF EXISTS "regras_roteamento_manage"
@@ -1331,6 +1515,16 @@ USING (
         'auditor',
         'frota',
         'manutencao'
+    )
+
+    OR EXISTS (
+        SELECT 1
+
+        FROM usuario_modulos um
+
+        WHERE um.user_id = auth.uid()
+          AND um.ativo = TRUE
+          AND um.pode_visualizar = TRUE
     )
 );
 
@@ -1550,7 +1744,7 @@ VALUES
         FROM setores
         WHERE codigo = 'gestao'
     ),
-    '/ativos',
+    '/veiculos',
     'History',
     FALSE,
     NULL,
