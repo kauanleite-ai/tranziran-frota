@@ -3,6 +3,7 @@ import { listarEmpresas, listarUnidades } from '@/lib/actions/empresas'
 import { listarMotoristas } from '@/lib/actions/motoristas'
 import { Header } from '@/components/layout/Header'
 import { VeiculoDetalheCliente } from './VeiculoDetalheCliente'
+import { ProntuarioPainel } from './ProntuarioPainel'
 import { notFound } from 'next/navigation'
 
 interface Props {
@@ -29,7 +30,7 @@ export default async function VeiculoDetalhePage({ params }: Props) {
   return (
     <div className="flex-1 flex flex-col">
       <Header
-        title={veiculo.placa}
+        title={`Prontuário · ${veiculo.placa}`}
         subtitle={[veiculo.fabricante, veiculo.modelo, veiculo.ano].filter(Boolean).join(' · ')}
       />
       <VeiculoDetalheCliente
@@ -38,6 +39,10 @@ export default async function VeiculoDetalhePage({ params }: Props) {
         unidades={unidades as never}
         motoristas={motoristas as never}
       />
+
+      <div className="px-6 pb-6">
+        <ProntuarioPainel veiculoId={id} />
+      </div>
     </div>
   )
 }

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  ArrowLeft, Truck, User, Calendar, Activity,
+  ArrowLeft, Truck, User, Calendar,
   Pencil, UserPlus, CheckCircle2, XCircle, Clock
 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
@@ -236,19 +236,6 @@ export function VeiculoDetalheCliente({ veiculo, empresas, unidades, motoristas 
         )}
       </Card>
 
-      {/* Histórico de atividades — placeholder para próximas etapas */}
-      <Card>
-        <CardHeader
-          title="Histórico de Checklists e Auditorias"
-          description="Disponível nas próximas etapas"
-        />
-        <div className="flex flex-col items-center justify-center py-8 text-center">
-          <Activity className="w-8 h-8 text-slate-200 mb-2" />
-          <p className="text-sm text-slate-400">
-            O histórico completo será exibido após a implementação dos módulos de checklist e auditoria.
-          </p>
-        </div>
-      </Card>
 
       {/* Modal editar */}
       <Modal
