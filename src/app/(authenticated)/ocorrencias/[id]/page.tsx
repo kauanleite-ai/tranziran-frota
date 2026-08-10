@@ -2,6 +2,15 @@ import { Header } from '@/components/layout/Header'
 import { OcorrenciaDetalheCliente } from './OcorrenciaDetalheCliente'
 import { createClient } from '@/lib/supabase/server'
 import { notFound } from 'next/navigation'
+import type {
+  AuditoriaResposta,
+  ChecklistResposta,
+  Ocorrencia,
+  OcorrenciaHistorico,
+  TipoChecklist,
+  TipoVeiculo,
+  UsuarioPerfil,
+} from '@/types/database'
 
 export const dynamic = 'force-dynamic'
 
@@ -16,6 +25,63 @@ type Foto = {
   criado_em: string
 }
 
+type VeiculoResumo = {
+  id: string
+  placa: string
+  codigo_frota: string | null
+  tipo: TipoVeiculo
+  fabricante: string | null
+  modelo: string | null
+}
+
+type ItemResumo = {
+  id: string
+  nome: string
+  item_critico: boolean
+}
+
+type ChecklistResumo = {
+  id: string
+  tipo: TipoChecklist
+  data_conclusao: string | null
+}
+
+type AuditoriaResumo = {
+  id: string
+  data_conclusao: string | null
+}
+
+type OcorrenciaDetalheRaw = Omit<
+  Ocorrencia,
+  'veiculo_id' | 'aberta_por' | 'resolvida_por' | 'atualizado_em'
+> & {
+  veiculos: VeiculoResumo | VeiculoResumo[] | null
+  checklist_items: ItemResumo | ItemResumo[] | null
+  checklists: ChecklistResumo | ChecklistResumo[] | null
+  auditorias: AuditoriaResumo | AuditoriaResumo[] | null
+}
+
+type HistoricoDetalhe = Omit<
+  OcorrenciaHistorico,
+  'ocorrencia_id' | 'feito_por'
+> & {
+  feito_por: string | null
+}
+
+type PerfilResumo = Pick<
+  UsuarioPerfil,
+  'user_id' | 'nome'
+>
+
+type RespostaChecklistResumo = Pick<
+  ChecklistResposta,
+  'id'
+>
+
+type RespostaAuditoriaResumo = Pick<
+  AuditoriaResposta,
+  'id'
+>
 function normalizarRelacao<T>(valor: T | T[] | null | undefined): T | null {
   if (Array.isArray(valor)) {
     return valor[0] ?? null
@@ -94,7 +160,7 @@ export default async function OcorrenciaDetalhePage({ params }: Props) {
     notFound()
   }
 
-  const ocorrencia = ocorrenciaRaw as any
+  const ocorrencia = ocorrenciaRaw as unknown as OcorrenciaDetalheRaw
 
   const veiculo = normalizarRelacao(ocorrencia.veiculos)
   const item = normalizarRelacao(ocorrencia.checklist_items)
@@ -118,7 +184,7 @@ export default async function OcorrenciaDetalhePage({ params }: Props) {
     console.error('Erro ao buscar histórico da ocorrência:', historicoError)
   }
 
-  const historico = (historicoRaw ?? []) as any[]
+  const historico = (historicoRaw ?? []) as unknown as HistoricoDetalhe[]
 
   const userIds = [
     ...new Set(
@@ -136,7 +202,7 @@ export default async function OcorrenciaDetalhePage({ params }: Props) {
       .select('user_id, nome')
       .in('user_id', userIds)
 
-    const perfis = (perfisRaw ?? []) as any[]
+    const perfis = (perfisRaw ?? []) as unknown as PerfilResumo[]
 
     perfisMap = new Map(
       perfis.map((perfil) => [perfil.user_id, perfil.nome])
@@ -164,7 +230,7 @@ export default async function OcorrenciaDetalhePage({ params }: Props) {
       .eq('checklist_id', ocorrencia.checklist_id)
       .eq('item_id', ocorrencia.item_id)
 
-    const respostasChecklist = (respostasChecklistRaw ?? []) as any[]
+    const respostasChecklist = (respostasChecklistRaw ?? []) as unknown as RespostaChecklistResumo[]
     const respostaIds = respostasChecklist.map((resposta) => resposta.id)
 
     if (respostaIds.length > 0) {
@@ -189,7 +255,7 @@ export default async function OcorrenciaDetalhePage({ params }: Props) {
       .eq('auditoria_id', ocorrencia.auditoria_id)
       .eq('item_id', ocorrencia.item_id)
 
-    const respostasAuditoria = (respostasAuditoriaRaw ?? []) as any[]
+    const respostasAuditoria = (respostasAuditoriaRaw ?? []) as unknown as RespostaAuditoriaResumo[]
     const respostaIds = respostasAuditoria.map((resposta) => resposta.id)
 
     if (respostaIds.length > 0) {
