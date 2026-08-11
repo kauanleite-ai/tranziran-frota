@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
@@ -148,15 +149,27 @@ export function Sidebar({
       )}
     >
       <div className="flex min-h-14 items-center gap-2.5 border-b border-white/10 px-3">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-white/10 bg-white/10">
-          <Truck className="h-4 w-4 text-white" />
-        </div>
-
-        {!collapsed && (
-          <div className="min-w-0">
-            <p className="trz-brand-title truncate">
-              Tranziran
-            </p>
+        {collapsed ? (
+          <div className="flex flex-1 items-center justify-center">
+            <Image
+              src="/branding/logo-trz.png"
+              alt="Tranziran"
+              width={34}
+              height={34}
+              priority
+              className="h-7 w-7 object-contain"
+            />
+          </div>
+        ) : (
+          <div className="min-w-0 flex-1">
+            <Image
+              src="/branding/logo-tranziran.png"
+              alt="Tranziran"
+              width={150}
+              height={40}
+              priority
+              className="h-8 w-auto max-w-[138px] object-contain object-left"
+            />
 
             <p className="trz-brand-subtitle truncate">
               Frota Operacional
