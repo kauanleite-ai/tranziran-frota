@@ -4,30 +4,54 @@ import { Bell } from 'lucide-react'
 import { cn } from '@/utils'
 
 interface HeaderProps {
+  eyebrow?: string
   title: string
   subtitle?: string
   action?: React.ReactNode
   className?: string
 }
 
-export function Header({ title, subtitle, action, className }: HeaderProps) {
+export function Header({
+  eyebrow,
+  title,
+  subtitle,
+  action,
+  className,
+}: HeaderProps) {
   return (
     <header
       className={cn(
-        'flex items-center justify-between py-5 px-6 border-b border-slate-200 bg-white',
+        'trz-topbar',
         className
       )}
     >
-      <div>
-        <h1 className="text-lg font-semibold text-slate-900">{title}</h1>
+      <div className="min-w-0">
+        {eyebrow && (
+          <p className="trz-page-eyebrow">
+            {eyebrow}
+          </p>
+        )}
+
+        <h1 className="trz-page-title">
+          {title}
+        </h1>
+
         {subtitle && (
-          <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>
+          <p className="trz-page-subtitle">
+            {subtitle}
+          </p>
         )}
       </div>
-      <div className="flex items-center gap-3">
-        <button className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
-          <Bell className="w-5 h-5" />
+
+      <div className="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          className="grid h-8 w-8 place-items-center rounded-md border border-slate-200 bg-white text-slate-400 transition-colors hover:bg-slate-50 hover:text-slate-700"
+          aria-label="Notificações"
+        >
+          <Bell className="h-4 w-4" />
         </button>
+
         {action}
       </div>
     </header>

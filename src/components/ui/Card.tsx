@@ -14,18 +14,23 @@ interface CardHeaderProps {
   className?: string
 }
 
-export function Card({ children, className, padding = 'md', onClick }: CardProps) {
+export function Card({
+  children,
+  className,
+  padding = 'md',
+  onClick,
+}: CardProps) {
   const paddings = {
     none: '',
-    sm: 'p-4',
-    md: 'p-5',
-    lg: 'p-6',
+    sm: 'p-3',
+    md: 'p-4',
+    lg: 'p-5',
   }
 
   return (
     <div
       className={cn(
-        'bg-white rounded-xl border border-slate-200 shadow-sm',
+        'trz-card',
         paddings[padding],
         className
       )}
@@ -36,16 +41,36 @@ export function Card({ children, className, padding = 'md', onClick }: CardProps
   )
 }
 
-export function CardHeader({ title, description, action, className }: CardHeaderProps) {
+export function CardHeader({
+  title,
+  description,
+  action,
+  className,
+}: CardHeaderProps) {
   return (
-    <div className={cn('flex items-start justify-between mb-4', className)}>
+    <div
+      className={cn(
+        'mb-3 flex items-start justify-between gap-4',
+        className
+      )}
+    >
       <div>
-        <h3 className="font-semibold text-slate-900 text-sm">{title}</h3>
+        <h3 className="text-[13px] font-bold text-slate-800">
+          {title}
+        </h3>
+
         {description && (
-          <p className="text-slate-500 text-xs mt-0.5">{description}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {description}
+          </p>
         )}
       </div>
-      {action && <div className="ml-4 shrink-0">{action}</div>}
+
+      {action && (
+        <div className="shrink-0">
+          {action}
+        </div>
+      )}
     </div>
   )
 }

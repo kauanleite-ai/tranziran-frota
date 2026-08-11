@@ -73,11 +73,14 @@ export default async function AuthenticatedLayout({
       .eq('ativo', true)
       .eq('pode_visualizar', true)
 
-    const permissoes = (permissoesData ?? []) as PermissaoModulo[]
+    const permissoes =
+      (permissoesData ?? []) as PermissaoModulo[]
 
     const ids = [
       ...new Set(
-        permissoes.map((permissao) => permissao.modulo_id)
+        permissoes.map(
+          (permissao) => permissao.modulo_id
+        )
       ),
     ]
 
@@ -89,30 +92,42 @@ export default async function AuthenticatedLayout({
         .eq('ativo', true)
         .order('ordem', { ascending: true })
 
-      modulosPermitidos = ((modulosData ?? []) as Modulo[])
-        .map((modulo) => modulo.codigo)
+      modulosPermitidos =
+        ((modulosData ?? []) as Modulo[])
+          .map((modulo) => modulo.codigo)
     }
   }
 
-  // Compatibilidade temporaria com perfis legados.
-  // A fonte principal continua sendo usuario_modulos.
   if (
     modulosPermitidos.length === 0 &&
     perfil?.perfil &&
     FALLBACK_MODULOS[perfil.perfil]
   ) {
-    modulosPermitidos = FALLBACK_MODULOS[perfil.perfil]
+    modulosPermitidos =
+      FALLBACK_MODULOS[perfil.perfil]
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="trz-erp-shell flex min-h-screen">
       <Sidebar
         userName={perfil?.nome || user.email}
         userPerfil={perfil?.perfil}
         allowedModules={modulosPermitidos}
       />
 
-      <main className="flex-1 ml-60 min-h-screen flex flex-col transition-all">
+      <main
+        className="
+          trz-erp-main
+          ml-56
+          flex
+          min-h-screen
+          flex-1
+          flex-col
+          transition-[margin]
+          duration-200
+          peer-data-[collapsed=true]:ml-16
+        "
+      >
         {children}
       </main>
     </div>

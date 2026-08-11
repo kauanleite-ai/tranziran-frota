@@ -10,7 +10,10 @@ import { DocumentosCliente } from './DocumentosCliente'
 export default async function DocumentosPage() {
   const supabase = await createClient()
 
-  const { data: permitido, error: permissaoError } = await supabase.rpc(
+  const {
+    data: permitido,
+    error: permissaoError,
+  } = await supabase.rpc(
     'usuario_pode_modulo_codigo',
     {
       p_codigo: 'frota',
@@ -18,18 +21,23 @@ export default async function DocumentosPage() {
     }
   )
 
-  if (permissaoError || permitido !== true) {
+  if (
+    permissaoError ||
+    permitido !== true
+  ) {
     redirect('/dashboard')
   }
 
-  const [documentos, tipos] = await Promise.all([
-    listarDocumentos(),
-    listarTiposDocumento(),
-  ])
+  const [documentos, tipos] =
+    await Promise.all([
+      listarDocumentos(),
+      listarTiposDocumento(),
+    ])
 
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex flex-1 flex-col">
       <Header
+        eyebrow="Frota / controle documental"
         title="Central de Documentos"
         subtitle={`${documentos.length} documento(s) controlado(s) · ${tipos.length} tipo(s) configurado(s)`}
       />

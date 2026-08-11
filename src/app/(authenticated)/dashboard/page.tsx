@@ -1,16 +1,16 @@
 import { createClient } from '@/lib/supabase/server'
 import { Header } from '@/components/layout/Header'
-import { StatCard } from '@/components/ui/StatCard'
-import { Card, CardHeader } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import {
-  Truck,
-  ClipboardCheck,
+  ErpMetricStrip,
+  type ErpMetricItem,
+} from '@/components/erp/ErpMetricStrip'
+import { ErpPanel } from '@/components/erp/ErpPanel'
+import {
   AlertTriangle,
   CheckCircle2,
-  Clock,
+  ClipboardCheck,
   XCircle,
-  Camera,
 } from 'lucide-react'
 import { formatarData } from '@/utils'
 
@@ -27,26 +27,54 @@ async function getDashboardData() {
   ] = await Promise.all([
     supabase
       .from('veiculos')
-      .select('*', { count: 'exact', head: true })
+      .select('*', {
+        count: 'exact',
+        head: true,
+      })
       .eq('status', 'ativo'),
+
     supabase
       .from('veiculos')
-      .select('*', { count: 'exact', head: true })
+      .select('*', {
+        count: 'exact',
+        head: true,
+      })
       .eq('status', 'ativo')
       .eq('checklist_base_concluido', false),
+
     supabase
       .from('auditoria_agendamentos')
-      .select('*', { count: 'exact', head: true })
+      .select('*', {
+        count: 'exact',
+        head: true,
+      })
       .eq('status', 'vencida'),
+
     supabase
       .from('ocorrencias')
-      .select('*', { count: 'exact', head: true })
-      .in('status', ['aberta', 'em_analise', 'aguardando_manutencao']),
+      .select('*', {
+        count: 'exact',
+        head: true,
+      })
+      .in('status', [
+        'aberta',
+        'em_analise',
+        'aguardando_manutencao',
+      ]),
+
     supabase
       .from('ocorrencias')
-      .select('*', { count: 'exact', head: true })
+      .select('*', {
+        count: 'exact',
+        head: true,
+      })
       .eq('gravidade', 'critica')
-      .in('status', ['aberta', 'em_analise', 'aguardando_manutencao']),
+      .in('status', [
+        'aberta',
+        'em_analise',
+        'aguardando_manutencao',
+      ]),
+
     supabase
       .from('checklists')
       .select(`
@@ -59,38 +87,54 @@ async function getDashboardData() {
         motoristas(nome)
       `)
       .eq('status', 'concluido')
-      .order('data_conclusao', { ascending: false })
+      .order('data_conclusao', {
+        ascending: false,
+      })
       .limit(5),
   ])
 
-  // Auditorias vencendo em 7 dias
   const emSete = new Date()
   emSete.setDate(emSete.getDate() + 7)
 
-  const { count: auditoriasEmBreve } = await supabase
-    .from('auditoria_agendamentos')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', 'pendente')
-    .lte('data_agendada', emSete.toISOString())
-    .gte('data_agendada', new Date().toISOString())
+  const { count: auditoriasEmBreve } =
+    await supabase
+      .from('auditoria_agendamentos')
+      .select('*', {
+        count: 'exact',
+        head: true,
+      })
+      .eq('status', 'pendente')
+      .lte(
+        'data_agendada',
+        emSete.toISOString()
+      )
+      .gte(
+        'data_agendada',
+        new Date().toISOString()
+      )
 
   return {
     totalVeiculos: totalVeiculos ?? 0,
     semChecklistBase: semChecklistBase ?? 0,
-    auditoriasVencidas: auditoriasVencidas ?? 0,
-    auditoriasEmBreve: auditoriasEmBreve ?? 0,
-    ocorrenciasAbertas: ocorrenciasAbertas ?? 0,
-    ocorrenciasCriticas: ocorrenciasCriticas ?? 0,
-    ultimosChecklists: ultimosChecklists ?? [],
+    auditoriasVencidas:
+      auditoriasVencidas ?? 0,
+    auditoriasEmBreve:
+      auditoriasEmBreve ?? 0,
+    ocorrenciasAbertas:
+      ocorrenciasAbertas ?? 0,
+    ocorrenciasCriticas:
+      ocorrenciasCriticas ?? 0,
+    ultimosChecklists:
+      ultimosChecklists ?? [],
   }
 }
 
 export default async function DashboardPage() {
   let dados
+
   try {
     dados = await getDashboardData()
   } catch {
-    // Tabelas ainda não criadas — exibe dashboard vazio
     dados = {
       totalVeiculos: 0,
       semChecklistBase: 0,
@@ -102,194 +146,286 @@ export default async function DashboardPage() {
     }
   }
 
+  const metricas: ErpMetricItem[] = [
+    {
+      key: 'veiculos',
+      label: 'Veículos ativos',
+      value: dados.totalVeiculos,
+      tone: 'blue',
+    },
+    {
+      key: 'sem-checklist',
+      label: 'Sem checklist base',
+      value: dados.semChecklistBase,
+      tone:
+        dados.semChecklistBase > 0
+          ? 'orange'
+          : 'green',
+    },
+    {
+      key: 'auditorias-vencidas',
+      label: 'Auditorias vencidas',
+      value: dados.auditoriasVencidas,
+      tone:
+        dados.auditoriasVencidas > 0
+          ? 'red'
+          : 'green',
+    },
+    {
+      key: 'auditorias-proximas',
+      label: 'Vencem em 7 dias',
+      value: dados.auditoriasEmBreve,
+      tone:
+        dados.auditoriasEmBreve > 0
+          ? 'yellow'
+          : 'green',
+    },
+    {
+      key: 'ocorrencias',
+      label: 'Ocorrências abertas',
+      value: dados.ocorrenciasAbertas,
+      tone:
+        dados.ocorrenciasAbertas > 0
+          ? 'orange'
+          : 'green',
+    },
+    {
+      key: 'criticas',
+      label: 'Ocorrências críticas',
+      value: dados.ocorrenciasCriticas,
+      tone:
+        dados.ocorrenciasCriticas > 0
+          ? 'red'
+          : 'green',
+    },
+  ]
+
   return (
-    <div className="flex-1 flex flex-col">
+    <div className="flex flex-1 flex-col">
       <Header
+        eyebrow="Frota / visão operacional"
         title="Dashboard"
-        subtitle="Visão geral da frota"
+        subtitle="Visão consolidada da operação, inspeções e pendências da frota."
       />
 
-      <div className="flex-1 p-6 space-y-6">
-        {/* Indicadores principais */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          <StatCard
-            title="Veículos Ativos"
-            value={dados.totalVeiculos}
-            icon={Truck}
-            color="blue"
-          />
-          <StatCard
-            title="Sem Checklist Base"
-            value={dados.semChecklistBase}
-            subtitle="Aguardando registro inicial"
-            icon={ClipboardCheck}
-            color={dados.semChecklistBase > 0 ? 'orange' : 'green'}
-          />
-          <StatCard
-            title="Auditorias Vencidas"
-            value={dados.auditoriasVencidas}
-            subtitle="Precisam ser realizadas"
-            icon={XCircle}
-            color={dados.auditoriasVencidas > 0 ? 'red' : 'green'}
-          />
-          <StatCard
-            title="Vencem em 7 dias"
-            value={dados.auditoriasEmBreve}
-            subtitle="Auditorias próximas"
-            icon={Clock}
-            color={dados.auditoriasEmBreve > 0 ? 'yellow' : 'green'}
-          />
-        </div>
+      <div className="trz-page-content space-y-4">
+        <ErpMetricStrip
+          items={metricas}
+          columns={6}
+        />
 
-        {/* Segunda linha de indicadores */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-          <StatCard
-            title="Ocorrências Abertas"
-            value={dados.ocorrenciasAbertas}
-            subtitle="Em tratamento"
-            icon={AlertTriangle}
-            color={dados.ocorrenciasAbertas > 0 ? 'orange' : 'green'}
-          />
-          <StatCard
-            title="Ocorrências Críticas"
-            value={dados.ocorrenciasCriticas}
-            subtitle="Atenção imediata"
-            icon={AlertTriangle}
-            color={dados.ocorrenciasCriticas > 0 ? 'red' : 'green'}
-          />
-          <StatCard
-            title="Auditorias Concluídas"
-            value="—"
-            subtitle="Este mês"
-            icon={CheckCircle2}
-            color="purple"
-          />
-          <StatCard
-            title="Fotos Pendentes"
-            value="—"
-            subtitle="Aguardando envio"
-            icon={Camera}
-            color="slate"
-          />
-        </div>
-
-        {/* Últimos checklists */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader
-              title="Últimos Checklists Realizados"
-              description="5 mais recentes"
-            />
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
+          <ErpPanel
+            title="Atividade recente"
+            description="Últimos 5 checklists concluídos"
+            noPadding
+          >
             {dados.ultimosChecklists.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-10 text-center">
-                <ClipboardCheck className="w-10 h-10 text-slate-300 mb-3" />
-                <p className="text-slate-400 text-sm font-medium">
-                  Nenhum checklist realizado ainda
+              <div className="trz-empty-state">
+                <div className="trz-empty-icon">
+                  <ClipboardCheck className="h-4 w-4" />
+                </div>
+
+                <p className="mt-3 text-[12px] font-bold text-slate-700">
+                  Nenhum checklist realizado
                 </p>
-                <p className="text-slate-300 text-xs mt-1">
-                  Cadastre veículos e inicie o checklist base
+
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Os registros mais recentes aparecerão aqui.
                 </p>
               </div>
             ) : (
-              <div className="space-y-2">
-                {dados.ultimosChecklists.map((c: Record<string, unknown>) => {
-                  const veiculo = c.veiculos as { placa: string; codigo_frota?: string } | null
-                  const motorista = c.motoristas as { nome: string } | null
-                  return (
-                    <div
-                      key={c.id as string}
-                      className="flex items-center justify-between py-2.5 px-3 rounded-lg hover:bg-slate-50 transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center shrink-0">
-                          <Truck className="w-4 h-4 text-blue-600" />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-slate-900 text-sm font-medium truncate">
-                            {veiculo?.placa ?? '—'}{' '}
-                            {veiculo?.codigo_frota ? `(${veiculo.codigo_frota})` : ''}
-                          </p>
-                          <p className="text-slate-500 text-xs truncate">
-                            {motorista?.nome ?? 'Sem motorista'}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 ml-2">
-                        <Badge variant={c.tipo === 'base' ? 'purple' : c.tipo === 'saida' ? 'blue' : 'green'}>
-                          {c.tipo === 'base' ? 'Base' : c.tipo === 'saida' ? 'Saída' : 'Retorno'}
-                        </Badge>
-                        <span className="text-slate-400 text-xs">
-                          {formatarData(c.data_conclusao as string)}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
+              <div className="overflow-x-auto">
+                <table className="trz-erp-table">
+                  <thead>
+                    <tr>
+                      <th className="text-left">
+                        Veículo
+                      </th>
+
+                      <th className="text-left">
+                        Motorista
+                      </th>
+
+                      <th className="text-left">
+                        Tipo
+                      </th>
+
+                      <th className="text-left">
+                        Data
+                      </th>
+
+                      <th className="text-right">
+                        KM
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {dados.ultimosChecklists.map(
+                      (
+                        c: Record<
+                          string,
+                          unknown
+                        >
+                      ) => {
+                        const veiculo =
+                          c.veiculos as {
+                            placa: string
+                            codigo_frota?: string
+                          } | null
+
+                        const motorista =
+                          c.motoristas as {
+                            nome: string
+                          } | null
+
+                        const tipo =
+                          c.tipo as string
+
+                        return (
+                          <tr
+                            key={
+                              c.id as string
+                            }
+                          >
+                            <td>
+                              <span className="trz-mono font-semibold text-[#123E8A]">
+                                {veiculo?.placa ??
+                                  '—'}
+                              </span>
+
+                              {veiculo?.codigo_frota && (
+                                <span className="ml-1.5 text-[10px] text-slate-400">
+                                  {
+                                    veiculo.codigo_frota
+                                  }
+                                </span>
+                              )}
+                            </td>
+
+                            <td>
+                              {motorista?.nome ??
+                                'Sem motorista'}
+                            </td>
+
+                            <td>
+                              <Badge
+                                variant={
+                                  tipo === 'base'
+                                    ? 'purple'
+                                    : tipo ===
+                                        'saida'
+                                      ? 'blue'
+                                      : 'green'
+                                }
+                              >
+                                {tipo === 'base'
+                                  ? 'Base'
+                                  : tipo ===
+                                      'saida'
+                                    ? 'Saída'
+                                    : 'Retorno'}
+                              </Badge>
+                            </td>
+
+                            <td className="text-slate-500">
+                              {formatarData(
+                                c.data_conclusao as string
+                              )}
+                            </td>
+
+                            <td className="trz-mono text-right">
+                              {(c.km as number | null) ??
+                                '—'}
+                            </td>
+                          </tr>
+                        )
+                      }
+                    )}
+                  </tbody>
+                </table>
               </div>
             )}
-          </Card>
+          </ErpPanel>
 
-          {/* Alertas rápidos */}
-          <Card>
-            <CardHeader
-              title="Alertas e Pendências"
-              description="Itens que precisam de atenção"
-            />
-            <div className="space-y-3">
+          <ErpPanel
+            title="Alertas e pendências"
+            description="Itens que exigem acompanhamento"
+          >
+            <div className="space-y-2">
               {dados.semChecklistBase > 0 && (
-                <div className="flex items-start gap-3 p-3 bg-orange-50 rounded-lg border border-orange-100">
-                  <ClipboardCheck className="w-4 h-4 text-orange-500 mt-0.5 shrink-0" />
+                <div className="trz-alert is-warning">
+                  <ClipboardCheck className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+
                   <div>
-                    <p className="text-sm font-medium text-orange-700">
-                      {dados.semChecklistBase} veículo(s) sem checklist base
+                    <p className="text-[11px] font-bold text-amber-800">
+                      {dados.semChecklistBase}{' '}
+                      veículo(s) sem checklist base
                     </p>
-                    <p className="text-xs text-orange-500 mt-0.5">
-                      Realize o checklist base para começar as auditorias
+
+                    <p className="mt-0.5 text-[10px] text-amber-700">
+                      Aguardando registro inicial.
                     </p>
                   </div>
                 </div>
               )}
+
               {dados.auditoriasVencidas > 0 && (
-                <div className="flex items-start gap-3 p-3 bg-red-50 rounded-lg border border-red-100">
-                  <XCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
+                <div className="trz-alert is-danger">
+                  <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+
                   <div>
-                    <p className="text-sm font-medium text-red-700">
-                      {dados.auditoriasVencidas} auditoria(s) vencida(s)
+                    <p className="text-[11px] font-bold text-red-800">
+                      {dados.auditoriasVencidas}{' '}
+                      auditoria(s) vencida(s)
                     </p>
-                    <p className="text-xs text-red-500 mt-0.5">
-                      Essas auditorias passaram do prazo de 15 dias
+
+                    <p className="mt-0.5 text-[10px] text-red-700">
+                      Prazo operacional ultrapassado.
                     </p>
                   </div>
                 </div>
               )}
+
               {dados.ocorrenciasCriticas > 0 && (
-                <div className="flex items-start gap-3 p-3 bg-red-50 rounded-lg border border-red-100">
-                  <AlertTriangle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
+                <div className="trz-alert is-danger">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+
                   <div>
-                    <p className="text-sm font-medium text-red-700">
-                      {dados.ocorrenciasCriticas} ocorrência(s) crítica(s)
+                    <p className="text-[11px] font-bold text-red-800">
+                      {dados.ocorrenciasCriticas}{' '}
+                      ocorrência(s) crítica(s)
                     </p>
-                    <p className="text-xs text-red-500 mt-0.5">
-                      Requerem atenção imediata
+
+                    <p className="mt-0.5 text-[10px] text-red-700">
+                      Atenção imediata necessária.
                     </p>
                   </div>
                 </div>
               )}
+
               {dados.semChecklistBase === 0 &&
-                dados.auditoriasVencidas === 0 &&
-                dados.ocorrenciasCriticas === 0 && (
-                  <div className="flex flex-col items-center justify-center py-8 text-center">
-                    <CheckCircle2 className="w-10 h-10 text-green-400 mb-3" />
-                    <p className="text-slate-500 text-sm font-medium">
-                      Tudo em ordem!
-                    </p>
-                    <p className="text-slate-300 text-xs mt-1">
-                      Sem pendências críticas no momento
-                    </p>
+                dados.auditoriasVencidas ===
+                  0 &&
+                dados.ocorrenciasCriticas ===
+                  0 && (
+                  <div className="trz-alert is-success">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-green-600" />
+
+                    <div>
+                      <p className="text-[11px] font-bold text-green-800">
+                        Operação sem pendências críticas
+                      </p>
+
+                      <p className="mt-0.5 text-[10px] text-green-700">
+                        Nenhum alerta crítico neste momento.
+                      </p>
+                    </div>
                   </div>
                 )}
             </div>
-          </Card>
+          </ErpPanel>
         </div>
       </div>
     </div>
