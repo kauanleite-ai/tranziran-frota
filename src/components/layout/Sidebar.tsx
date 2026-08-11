@@ -1,4 +1,4 @@
-'use client'
+﻿'use client'
 
 import Image from 'next/image'
 import Link from 'next/link'
@@ -99,12 +99,10 @@ export function Sidebar({
 
   const frotaItemsVisiveis = FROTA_ITEMS.filter((item) => {
     if (isAdmin) return true
-
     return item.modulos.some((codigo) => moduleSet.has(codigo))
   })
 
-  const podeAdministracao =
-    isAdmin || moduleSet.has('administracao')
+  const podeAdministracao = isAdmin || moduleSet.has('administracao')
 
   async function handleLogout() {
     const supabase = createClient()
@@ -123,86 +121,86 @@ export function Sidebar({
         key={item.href}
         href={item.href}
         className={cn(
-          'trz-sidebar-item',
-          isActive && 'is-active',
-          collapsed && 'is-collapsed'
+          'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+          isActive
+            ? 'bg-[#1b4eb4] text-white shadow-[0_10px_24px_rgba(27,78,180,0.28)]'
+            : 'text-slate-300 hover:bg-white/6 hover:text-white',
+          collapsed && 'justify-center px-2'
         )}
         title={collapsed ? item.label : undefined}
       >
-        <item.icon className="h-[15px] w-[15px] shrink-0" />
-
-        {!collapsed && (
-          <span className="truncate">
-            {item.label}
-          </span>
-        )}
+        <item.icon className="h-4 w-4 shrink-0" />
+        {!collapsed && <span className="truncate">{item.label}</span>}
       </Link>
     )
   }
 
   return (
     <aside
-      data-collapsed={collapsed ? 'true' : 'false'}
       className={cn(
-        'trz-erp-sidebar peer fixed left-0 top-0 z-50 flex h-screen flex-col transition-[width] duration-200',
-        collapsed ? 'w-16' : 'w-56'
+        'fixed left-0 top-0 z-50 flex h-screen flex-col border-r border-white/10 bg-[#071a3d] text-white transition-all duration-300',
+        collapsed ? 'w-20' : 'w-64'
       )}
     >
-      <div className="flex min-h-14 items-center gap-2.5 border-b border-white/10 px-3">
-        {collapsed ? (
-          <div className="flex flex-1 items-center justify-center">
-            <Image
-              src="/branding/logo-trz.png"
-              alt="Tranziran"
-              width={34}
-              height={34}
-              priority
-              className="h-7 w-7 object-contain"
-            />
+      <div className="border-b border-white/10 px-3 py-3">
+        {!collapsed ? (
+          <div className="rounded-2xl border border-white/10 bg-white/5 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="inline-flex rounded-2xl bg-white px-3 py-2 shadow-[0_10px_24px_rgba(0,0,0,0.20)]">
+                  <Image
+                    src="/branding/logo-tranziran.png"
+                    alt="Tranziran"
+                    width={170}
+                    height={44}
+                    priority
+                    className="h-8 w-auto object-contain object-left"
+                  />
+                </div>
+
+                <p className="mt-2 text-[11px] font-semibold uppercase tracking-[0.24em] text-white/75">
+                  Frota Operacional
+                </p>
+              </div>
+
+              <button
+                onClick={() => setCollapsed(true)}
+                className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+                aria-label="Recolher menu"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         ) : (
-          <div className="min-w-0 flex-1">
-            <Image
-              src="/branding/logo-tranziran.png"
-              alt="Tranziran"
-              width={150}
-              height={40}
-              priority
-              className="h-8 w-auto max-w-[138px] object-contain object-left"
-            />
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]">
+            <div className="rounded-2xl bg-white p-2 shadow-[0_10px_24px_rgba(0,0,0,0.20)]">
+              <Image
+                src="/branding/logo-trz.png"
+                alt="Tranziran"
+                width={36}
+                height={36}
+                priority
+                className="h-8 w-8 object-contain"
+              />
+            </div>
 
-            <p className="trz-brand-subtitle truncate">
-              Frota Operacional
-            </p>
+            <button
+              onClick={() => setCollapsed(false)}
+              className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-white/10 hover:text-white"
+              aria-label="Expandir menu"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
           </div>
         )}
-
-        <button
-          type="button"
-          onClick={() => setCollapsed(!collapsed)}
-          className={cn(
-            'ml-auto grid h-7 w-7 place-items-center rounded text-slate-400 transition-colors hover:bg-white/10 hover:text-white',
-            collapsed && 'mx-auto'
-          )}
-          aria-label={
-            collapsed
-              ? 'Expandir menu'
-              : 'Recolher menu'
-          }
-        >
-          {collapsed ? (
-            <ChevronRight className="h-3.5 w-3.5" />
-          ) : (
-            <ChevronLeft className="h-3.5 w-3.5" />
-          )}
-        </button>
       </div>
 
       <nav className="flex-1 overflow-y-auto px-2 py-4">
         {frotaItemsVisiveis.length > 0 && (
           <div>
             {!collapsed && (
-              <p className="trz-sidebar-section-label">
+              <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.24em] text-white/45">
                 Frota
               </p>
             )}
@@ -217,11 +215,11 @@ export function Sidebar({
           <div
             className={cn(
               'mt-5 border-t border-white/10 pt-4',
-              collapsed && 'mt-3 pt-3'
+              collapsed && 'mt-4 pt-3'
             )}
           >
             {!collapsed && (
-              <p className="trz-sidebar-section-label">
+              <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.24em] text-white/45">
                 Administração
               </p>
             )}
@@ -229,53 +227,43 @@ export function Sidebar({
             <Link
               href="/configuracoes"
               className={cn(
-                'trz-sidebar-item',
-                pathname.startsWith('/configuracoes') &&
-                  'is-active',
-                collapsed && 'is-collapsed'
+                'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
+                pathname.startsWith('/configuracoes')
+                  ? 'bg-[#1b4eb4] text-white shadow-[0_10px_24px_rgba(27,78,180,0.28)]'
+                  : 'text-slate-300 hover:bg-white/6 hover:text-white',
+                collapsed && 'justify-center px-2'
               )}
-              title={
-                collapsed
-                  ? 'Configurações'
-                  : undefined
-              }
+              title={collapsed ? 'Configurações' : undefined}
             >
-              <Settings className="h-[15px] w-[15px] shrink-0" />
-
-              {!collapsed && (
-                <span className="truncate">
-                  Configurações
-                </span>
-              )}
+              <Settings className="h-4 w-4 shrink-0" />
+              {!collapsed && <span className="truncate">Configurações</span>}
             </Link>
           </div>
         )}
       </nav>
 
-      <div className="border-t border-white/10 p-2.5">
+      <div className="border-t border-white/10 p-3">
         {!collapsed && (
-          <div className="px-2 pb-2">
-            <p className="truncate text-[11px] font-semibold text-white">
+          <div className="mb-2 rounded-xl bg-white/5 px-3 py-2">
+            <p className="truncate text-xs font-medium text-white">
               {userName || 'Usuário'}
             </p>
-
-            <p className="mt-0.5 truncate text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-500">
+            <p className="truncate text-xs capitalize text-white/55">
               {userPerfil || 'Perfil'}
             </p>
           </div>
         )}
 
         <button
-          type="button"
           onClick={handleLogout}
           className={cn(
-            'trz-sidebar-item w-full border-0 bg-transparent text-slate-400 hover:text-red-300',
-            collapsed && 'is-collapsed'
+            'flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm transition-colors',
+            'text-slate-300 hover:bg-white/6 hover:text-red-300',
+            collapsed && 'justify-center px-2'
           )}
           title={collapsed ? 'Sair' : undefined}
         >
-          <LogOut className="h-[15px] w-[15px] shrink-0" />
-
+          <LogOut className="h-4 w-4 shrink-0" />
           {!collapsed && <span>Sair</span>}
         </button>
       </div>
