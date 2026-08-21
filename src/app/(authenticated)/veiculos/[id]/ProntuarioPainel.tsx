@@ -1,22 +1,51 @@
 import Link from 'next/link'
+
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
   ClipboardCheck,
   FileClock,
-  Gauge,
   History,
   ShieldAlert,
   User,
   Wrench,
+  type LucideIcon,
 } from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
-import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader } from '@/components/ui/Card'
-import { STATUS_OPERACIONAL_LABEL } from '@/lib/constants'
-import { formatarData, formatarDataHora, formatarKm } from '@/utils'
+
+import {
+  createClient,
+} from '@/lib/supabase/server'
+
+import {
+  chaveOrigemVida,
+  consolidarEventosVida,
+} from '@/lib/registro-vida/normalizar-eventos'
+
+import {
+  AlertStrip,
+} from '@/components/system/ui/AlertStrip'
+
+import {
+  MetricStrip,
+  type MetricTone,
+} from '@/components/system/ui/MetricStrip'
+
+import {
+  StatusDot,
+  type StatusTone,
+} from '@/components/system/ui/StatusDot'
+
+import {
+  STATUS_OPERACIONAL_LABEL,
+} from '@/lib/constants'
+
+import {
+  formatarData,
+  formatarDataHora,
+  formatarKm,
+} from '@/utils'
+
 
 type EventoVidaRaw = {
   id: string
@@ -29,12 +58,19 @@ type EventoVidaRaw = {
   data_evento: string
 }
 
+
 type OrdemResumo = {
   id: string
   numero: number
   titulo: string
   descricao: string | null
-  prioridade: 'baixa' | 'media' | 'alta' | 'critica'
+
+  prioridade:
+    | 'baixa'
+    | 'media'
+    | 'alta'
+    | 'critica'
+
   status:
     | 'aberta'
     | 'triagem'
@@ -44,11 +80,13 @@ type OrdemResumo = {
     | 'aguardando_validacao'
     | 'concluida'
     | 'cancelada'
+
   bloqueia_veiculo: boolean
   km_abertura: number | null
   prazo_em: string | null
   criado_em: string
 }
+
 
 type ChecklistRaw = {
   id: string
@@ -60,6 +98,7 @@ type ChecklistRaw = {
   criado_em: string
 }
 
+
 type AuditoriaRaw = {
   id: string
   status: string
@@ -68,6 +107,7 @@ type AuditoriaRaw = {
   data_conclusao: string | null
   criado_em: string
 }
+
 
 type OcorrenciaRaw = {
   id: string
@@ -79,16 +119,21 @@ type OcorrenciaRaw = {
   criado_em: string
 }
 
+
 type VinculoRaw = {
   id: string
   ativo: boolean
   data_inicio: string
-  motoristas: {
-    id: string
-    nome: string
-    matricula: string
-  } | null
+
+  motoristas:
+    {
+      id: string
+      nome: string
+      matricula: string
+    } |
+    null
 }
+
 
 type VeiculoOperacional = {
   status_operacional: string
@@ -97,19 +142,23 @@ type VeiculoOperacional = {
   km_atual: number | null
 }
 
+
 type TimelineItem = {
   id: string
+
   categoria:
     | 'evento'
     | 'checklist'
     | 'auditoria'
     | 'ocorrencia'
     | 'motorista'
+
   titulo: string
   descricao: string | null
   data: string
   km: number | null
   href: string | null
+
   destaque:
     | 'neutro'
     | 'sucesso'
@@ -117,151 +166,96 @@ type TimelineItem = {
     | 'critico'
 }
 
-const STATUS_OT_LABEL: Record<
+
+const STATUS_OS_LABEL:
+Record<
   OrdemResumo['status'],
   string
 > = {
-  aberta: 'Aberta',
-  triagem: 'Em triagem',
-  em_execucao: 'Em execução',
-  aguardando_peca: 'Aguardando peça',
-  aguardando_terceiro: 'Aguardando terceiro',
-  aguardando_validacao: 'Aguardando validação',
-  concluida: 'Concluída',
-  cancelada: 'Cancelada',
+
+  aberta:
+    'Pendente',
+
+  triagem:
+    'Em análise',
+
+  em_execucao:
+    'Em tratamento',
+
+  aguardando_peca:
+    'Aguardando peça',
+
+  aguardando_terceiro:
+    'Aguardando terceiro',
+
+  aguardando_validacao:
+    'Aguardando validação',
+
+  concluida:
+    'Concluída',
+
+  cancelada:
+    'Cancelada',
 }
 
-const PRIORIDADE_LABEL: Record<
+
+const PRIORIDADE_LABEL:
+Record<
   OrdemResumo['prioridade'],
   string
 > = {
-  baixa: 'Baixa',
-  media: 'Média',
-  alta: 'Alta',
-  critica: 'Crítica',
+
+  baixa:
+    'Baixa',
+
+  media:
+    'Média',
+
+  alta:
+    'Alta',
+
+  critica:
+    'Crítica',
 }
 
-function statusOperacionalVariant(
-  status: string
-):
-  | 'green'
-  | 'red'
-  | 'yellow'
-  | 'blue'
-  | 'gray'
-  | 'orange' {
-
-  if (status === 'liberado') {
-    return 'green'
-  }
-
-  if (status === 'em_oficina') {
-    return 'red'
-  }
-
-  if (
-    status ===
-    'resolvido_aguardando_validacao'
-  ) {
-    return 'blue'
-  }
-
-  if (
-    status === 'encaminhado_manutencao' ||
-    status ===
-      'aguardando_devolutiva_manutencao'
-  ) {
-    return 'orange'
-  }
-
-  if (
-    status === 'aguardando_envio_oficina' ||
-    status === 'nao_conformidade_aberta'
-  ) {
-    return 'yellow'
-  }
-
-  return 'gray'
-}
-
-function statusOTVariant(
-  status: OrdemResumo['status']
-):
-  | 'green'
-  | 'red'
-  | 'yellow'
-  | 'blue'
-  | 'gray'
-  | 'orange' {
-
-  if (status === 'concluida') {
-    return 'green'
-  }
-
-  if (status === 'cancelada') {
-    return 'gray'
-  }
-
-  if (status === 'em_execucao') {
-    return 'blue'
-  }
-
-  if (status === 'aguardando_validacao') {
-    return 'orange'
-  }
-
-  if (
-    status === 'aguardando_peca' ||
-    status === 'aguardando_terceiro'
-  ) {
-    return 'yellow'
-  }
-
-  return 'gray'
-}
-
-function prioridadeVariant(
-  prioridade: OrdemResumo['prioridade']
-):
-  | 'green'
-  | 'red'
-  | 'yellow'
-  | 'gray' {
-
-  if (prioridade === 'critica') {
-    return 'red'
-  }
-
-  if (prioridade === 'alta') {
-    return 'yellow'
-  }
-
-  if (prioridade === 'baixa') {
-    return 'green'
-  }
-
-  return 'gray'
-}
 
 function tipoChecklistLabel(
   tipo: string
 ) {
 
-  const labels: Record<string, string> = {
-    base: 'Base',
-    saida: 'Saída',
-    retorno: 'Retorno',
+  const labels:
+  Record<
+    string,
+    string
+  > = {
+
+    base:
+      'Base',
+
+    saida:
+      'Saída',
+
+    retorno:
+      'Retorno',
   }
 
-  return labels[tipo] ?? tipo
+
+  return (
+    labels[tipo] ??
+    tipo
+  )
 }
+
 
 function formatarMomento(
   data: string
 ) {
 
   if (
-    /^\d{4}-\d{2}-\d{2}$/.test(data)
+    /^\d{4}-\d{2}-\d{2}$/
+      .test(
+        data
+      )
   ) {
 
     return formatarData(
@@ -269,91 +263,355 @@ function formatarMomento(
     )
   }
 
-  return formatarDataHora(data)
+
+  return formatarDataHora(
+    data
+  )
 }
 
+
+function statusOperacionalTone(
+  status: string,
+  bloqueado: boolean
+):
+MetricTone {
+
+  if (
+    bloqueado ||
+    status ===
+      'em_oficina'
+  ) {
+
+    return 'danger'
+  }
+
+
+  if (
+    status ===
+    'liberado'
+  ) {
+
+    return 'ok'
+  }
+
+
+  if (
+    status ===
+      'aguardando_envio_oficina' ||
+    status ===
+      'nao_conformidade_aberta' ||
+    status ===
+      'aguardando_devolutiva_manutencao'
+  ) {
+
+    return 'warn'
+  }
+
+
+  if (
+    status ===
+      'resolvido_aguardando_validacao' ||
+    status ===
+      'encaminhado_manutencao'
+  ) {
+
+    return 'info'
+  }
+
+
+  return 'neutral'
+}
+
+
+function statusOsTone(
+  status:
+    OrdemResumo['status']
+):
+StatusTone {
+
+  if (
+    status ===
+    'concluida'
+  ) {
+
+    return 'ok'
+  }
+
+
+  if (
+    status ===
+    'cancelada'
+  ) {
+
+    return 'idle'
+  }
+
+
+  if (
+    status ===
+    'em_execucao'
+  ) {
+
+    return 'info'
+  }
+
+
+  return 'warn'
+}
+
+
+function prioridadeTone(
+  prioridade:
+    OrdemResumo['prioridade']
+):
+StatusTone {
+
+  if (
+    prioridade ===
+    'critica'
+  ) {
+
+    return 'danger'
+  }
+
+
+  if (
+    prioridade ===
+    'alta'
+  ) {
+
+    return 'warn'
+  }
+
+
+  return 'idle'
+}
+
+
 function timelineVisual(
-  item: TimelineItem
+  item:
+    TimelineItem
 ): {
-  Icone: LucideIcon
-  classe: string
+  Icone:
+    LucideIcon
+
+  tone:
+    StatusTone
+
+  categoria:
+    string
 } {
 
   if (
-    item.categoria === 'checklist'
+    item.destaque ===
+    'critico'
   ) {
 
     return {
-      Icone: ClipboardCheck,
-      classe:
-        'bg-blue-50 border-blue-100 text-blue-600',
+      Icone:
+        ShieldAlert,
+
+      tone:
+        'danger',
+
+      categoria:
+        item.categoria ===
+          'ocorrencia'
+          ? 'Ocorrência'
+          : 'Crítico',
     }
   }
+
 
   if (
-    item.categoria === 'auditoria'
+    item.destaque ===
+    'sucesso'
   ) {
 
     return {
-      Icone: FileClock,
-      classe:
-        'bg-purple-50 border-purple-100 text-purple-600',
+      Icone:
+        CheckCircle2,
+
+      tone:
+        'ok',
+
+      categoria:
+        item.categoria ===
+          'motorista'
+          ? 'Motorista'
+          : 'Concluído',
     }
   }
+
 
   if (
-    item.categoria === 'ocorrencia'
+    item.destaque ===
+    'atencao'
   ) {
 
     return {
-      Icone: AlertTriangle,
+      Icone:
+        AlertTriangle,
 
-      classe:
-        item.destaque === 'critico'
-          ? 'bg-red-50 border-red-100 text-red-600'
-          : 'bg-orange-50 border-orange-100 text-orange-600',
+      tone:
+        'warn',
+
+      categoria:
+        'Atenção',
     }
   }
+
 
   if (
-    item.categoria === 'motorista'
+    item.categoria ===
+    'checklist'
   ) {
 
     return {
-      Icone: User,
-      classe:
-        'bg-slate-50 border-slate-200 text-slate-500',
+      Icone:
+        ClipboardCheck,
+
+      tone:
+        'info',
+
+      categoria:
+        'Checklist',
     }
   }
+
 
   if (
-    item.destaque === 'critico'
+    item.categoria ===
+    'auditoria'
   ) {
 
     return {
-      Icone: ShieldAlert,
-      classe:
-        'bg-red-50 border-red-100 text-red-600',
+      Icone:
+        FileClock,
+
+      tone:
+        'info',
+
+      categoria:
+        'Auditoria',
     }
   }
+
 
   if (
-    item.destaque === 'sucesso'
+    item.categoria ===
+    'ocorrencia'
   ) {
 
     return {
-      Icone: CheckCircle2,
-      classe:
-        'bg-green-50 border-green-100 text-green-600',
+      Icone:
+        AlertTriangle,
+
+      tone:
+        'warn',
+
+      categoria:
+        'Ocorrência',
     }
   }
+
+
+  if (
+    item.categoria ===
+    'motorista'
+  ) {
+
+    return {
+      Icone:
+        User,
+
+      tone:
+        'idle',
+
+      categoria:
+        'Motorista',
+    }
+  }
+
 
   return {
-    Icone: Activity,
-    classe:
-      'bg-slate-50 border-slate-200 text-slate-500',
+    Icone:
+      Activity,
+
+    tone:
+      'idle',
+
+    categoria:
+      'Evento',
   }
 }
+
+
+function hrefEventoVida(
+  evento:
+    EventoVidaRaw
+) {
+
+  if (
+    !evento.origem_tipo ||
+    !evento.origem_id
+  ) {
+
+    return null
+  }
+
+
+  const tipo =
+    evento.origem_tipo
+      .toLowerCase()
+
+
+  if (
+    tipo ===
+      'ordem_servico' ||
+    tipo ===
+      'ordem_trabalho' ||
+    tipo ===
+      'os'
+  ) {
+
+    return `/os/${evento.origem_id}`
+  }
+
+
+  if (
+    tipo.startsWith(
+      'checklist'
+    )
+  ) {
+
+    return `/checklists/${evento.origem_id}`
+  }
+
+
+  if (
+    tipo.startsWith(
+      'auditoria'
+    )
+  ) {
+
+    return `/auditorias/${evento.origem_id}`
+  }
+
+
+  if (
+    tipo.startsWith(
+      'ocorrencia'
+    )
+  ) {
+
+    return `/ocorrencias/${evento.origem_id}`
+  }
+
+
+  return null
+}
+
 
 export async function ProntuarioPainel({
   veiculoId,
@@ -364,6 +622,7 @@ export async function ProntuarioPainel({
   const supabase =
     await createClient()
 
+
   const [
     veiculoResult,
     eventosResult,
@@ -372,165 +631,208 @@ export async function ProntuarioPainel({
     auditoriasResult,
     ocorrenciasResult,
     vinculosResult,
-  ] = await Promise.all([
+  ] =
+    await Promise.all([
 
-    supabase
-      .from('veiculos')
-      .select(`
-        status_operacional,
-        bloqueado_checklist,
-        bloqueio_motivo,
-        km_atual
-      `)
-      .eq('id', veiculoId)
-      .maybeSingle(),
-
-    supabase
-      .from('eventos_vida')
-      .select(`
-        id,
-        tipo_evento,
-        titulo,
-        descricao,
-        origem_tipo,
-        origem_id,
-        km,
-        data_evento
-      `)
-      .eq(
-        'veiculo_id',
-        veiculoId
-      )
-      .order(
-        'data_evento',
-        {
-          ascending: false,
-        }
-      )
-      .limit(100),
-
-    supabase
-      .from('ordens_trabalho')
-      .select(`
-        id,
-        numero,
-        titulo,
-        descricao,
-        prioridade,
-        status,
-        bloqueia_veiculo,
-        km_abertura,
-        prazo_em,
-        criado_em
-      `)
-      .eq(
-        'veiculo_id',
-        veiculoId
-      )
-      .order(
-        'criado_em',
-        {
-          ascending: false,
-        }
-      )
-      .limit(100),
-
-    supabase
-      .from('checklists')
-      .select(`
-        id,
-        tipo,
-        status,
-        km,
-        data_inicio,
-        data_conclusao,
-        criado_em
-      `)
-      .eq(
-        'veiculo_id',
-        veiculoId
-      )
-      .order(
-        'criado_em',
-        {
-          ascending: false,
-        }
-      )
-      .limit(50),
-
-    supabase
-      .from('auditorias')
-      .select(`
-        id,
-        status,
-        km,
-        data_inicio,
-        data_conclusao,
-        criado_em
-      `)
-      .eq(
-        'veiculo_id',
-        veiculoId
-      )
-      .order(
-        'criado_em',
-        {
-          ascending: false,
-        }
-      )
-      .limit(50),
-
-    supabase
-      .from('ocorrencias')
-      .select(`
-        id,
-        numero,
-        descricao,
-        gravidade,
-        status,
-        bloqueante,
-        criado_em
-      `)
-      .eq(
-        'veiculo_id',
-        veiculoId
-      )
-      .order(
-        'criado_em',
-        {
-          ascending: false,
-        }
-      )
-      .limit(50),
-
-    supabase
-      .from(
-        'veiculo_motorista_vinculos'
-      )
-      .select(`
-        id,
-        ativo,
-        data_inicio,
-        motoristas(
-          id,
-          nome,
-          matricula
+      supabase
+        .from(
+          'veiculos'
         )
-      `)
-      .eq(
-        'veiculo_id',
-        veiculoId
-      )
-      .order(
-        'data_inicio',
-        {
-          ascending: false,
-        }
-      )
-      .limit(50),
-  ])
+        .select(`
+          status_operacional,
+          bloqueado_checklist,
+          bloqueio_motivo,
+          km_atual
+        `)
+        .eq(
+          'id',
+          veiculoId
+        )
+        .maybeSingle(),
 
-  if (veiculoResult.error) {
+
+      supabase
+        .from(
+          'eventos_vida'
+        )
+        .select(`
+          id,
+          tipo_evento,
+          titulo,
+          descricao,
+          origem_tipo,
+          origem_id,
+          km,
+          data_evento
+        `)
+        .eq(
+          'veiculo_id',
+          veiculoId
+        )
+        .order(
+          'data_evento',
+          {
+            ascending:
+              false,
+          }
+        )
+        .limit(
+          100
+        ),
+
+
+      supabase
+        .from(
+          'ordens_trabalho'
+        )
+        .select(`
+          id,
+          numero,
+          titulo,
+          descricao,
+          prioridade,
+          status,
+          bloqueia_veiculo,
+          km_abertura,
+          prazo_em,
+          criado_em
+        `)
+        .eq(
+          'veiculo_id',
+          veiculoId
+        )
+        .order(
+          'criado_em',
+          {
+            ascending:
+              false,
+          }
+        )
+        .limit(
+          100
+        ),
+
+
+      supabase
+        .from(
+          'checklists'
+        )
+        .select(`
+          id,
+          tipo,
+          status,
+          km,
+          data_inicio,
+          data_conclusao,
+          criado_em
+        `)
+        .eq(
+          'veiculo_id',
+          veiculoId
+        )
+        .order(
+          'criado_em',
+          {
+            ascending:
+              false,
+          }
+        )
+        .limit(
+          50
+        ),
+
+
+      supabase
+        .from(
+          'auditorias'
+        )
+        .select(`
+          id,
+          status,
+          km,
+          data_inicio,
+          data_conclusao,
+          criado_em
+        `)
+        .eq(
+          'veiculo_id',
+          veiculoId
+        )
+        .order(
+          'criado_em',
+          {
+            ascending:
+              false,
+          }
+        )
+        .limit(
+          50
+        ),
+
+
+      supabase
+        .from(
+          'ocorrencias'
+        )
+        .select(`
+          id,
+          numero,
+          descricao,
+          gravidade,
+          status,
+          bloqueante,
+          criado_em
+        `)
+        .eq(
+          'veiculo_id',
+          veiculoId
+        )
+        .order(
+          'criado_em',
+          {
+            ascending:
+              false,
+          }
+        )
+        .limit(
+          50
+        ),
+
+
+      supabase
+        .from(
+          'veiculo_motorista_vinculos'
+        )
+        .select(`
+          id,
+          ativo,
+          data_inicio,
+          motoristas(
+            id,
+            nome,
+            matricula
+          )
+        `)
+        .eq(
+          'veiculo_id',
+          veiculoId
+        )
+        .order(
+          'data_inicio',
+          {
+            ascending:
+              false,
+          }
+        )
+        .limit(
+          50
+        ),
+    ])
+
+
+  if (
+    veiculoResult.error
+  ) {
 
     console.error(
       'Erro ao carregar estado operacional:',
@@ -538,7 +840,10 @@ export async function ProntuarioPainel({
     )
   }
 
-  if (eventosResult.error) {
+
+  if (
+    eventosResult.error
+  ) {
 
     console.error(
       'Erro ao carregar eventos de vida:',
@@ -546,15 +851,21 @@ export async function ProntuarioPainel({
     )
   }
 
-  if (ordensResult.error) {
+
+  if (
+    ordensResult.error
+  ) {
 
     console.error(
-      'Erro ao carregar OTs:',
+      'Erro ao carregar OS:',
       ordensResult.error
     )
   }
 
-  if (checklistsResult.error) {
+
+  if (
+    checklistsResult.error
+  ) {
 
     console.error(
       'Erro ao carregar checklists:',
@@ -562,7 +873,10 @@ export async function ProntuarioPainel({
     )
   }
 
-  if (auditoriasResult.error) {
+
+  if (
+    auditoriasResult.error
+  ) {
 
     console.error(
       'Erro ao carregar auditorias:',
@@ -570,7 +884,10 @@ export async function ProntuarioPainel({
     )
   }
 
-  if (ocorrenciasResult.error) {
+
+  if (
+    ocorrenciasResult.error
+  ) {
 
     console.error(
       'Erro ao carregar ocorrências:',
@@ -578,7 +895,10 @@ export async function ProntuarioPainel({
     )
   }
 
-  if (vinculosResult.error) {
+
+  if (
+    vinculosResult.error
+  ) {
 
     console.error(
       'Erro ao carregar vínculos de motorista:',
@@ -586,290 +906,463 @@ export async function ProntuarioPainel({
     )
   }
 
+
   const veiculo =
-    veiculoResult.data as unknown as VeiculoOperacional | null
+    veiculoResult.data as
+      unknown as
+      VeiculoOperacional |
+      null
+
+
+  const eventosBrutos =
+    (
+      eventosResult.data ??
+      []
+    ) as
+      unknown as
+      EventoVidaRaw[]
+
 
   const eventos =
-    (eventosResult.data ?? []) as unknown as EventoVidaRaw[]
+    consolidarEventosVida(
+      eventosBrutos
+    )
+
 
   const ordens =
-    (ordensResult.data ?? []) as unknown as OrdemResumo[]
+    (
+      ordensResult.data ??
+      []
+    ) as
+      unknown as
+      OrdemResumo[]
+
 
   const checklists =
-    (checklistsResult.data ?? []) as unknown as ChecklistRaw[]
+    (
+      checklistsResult.data ??
+      []
+    ) as
+      unknown as
+      ChecklistRaw[]
+
 
   const auditorias =
-    (auditoriasResult.data ?? []) as unknown as AuditoriaRaw[]
+    (
+      auditoriasResult.data ??
+      []
+    ) as
+      unknown as
+      AuditoriaRaw[]
+
 
   const ocorrencias =
-    (ocorrenciasResult.data ?? []) as unknown as OcorrenciaRaw[]
+    (
+      ocorrenciasResult.data ??
+      []
+    ) as
+      unknown as
+      OcorrenciaRaw[]
+
 
   const vinculos =
-    (vinculosResult.data ?? []) as unknown as VinculoRaw[]
+    (
+      vinculosResult.data ??
+      []
+    ) as
+      unknown as
+      VinculoRaw[]
 
 
-  const origensV2 = new Set(
-    eventos
+  /*
+   * Consolida regravacoes tecnicas do mesmo motorista.
+   * Mantem somente mudancas reais de condutor.
+   */
+  const vinculosConsolidados =
+    [
+      ...vinculos,
+    ]
+      .sort(
+        (
+          a,
+          b
+        ) =>
+          new Date(
+            a.data_inicio
+          ).getTime() -
+          new Date(
+            b.data_inicio
+          ).getTime()
+      )
       .filter(
-        (evento) =>
-          evento.origem_tipo &&
-          evento.origem_id
-      )
-      .map(
-        (evento) =>
-          `${evento.origem_tipo}:${evento.origem_id}`
-      )
-  )
+        (
+          vinculo,
+          indice,
+          lista
+        ) => {
 
-  const timeline: TimelineItem[] = [
+          if (
+            indice === 0
+          ) {
 
-    ...eventos.map<TimelineItem>(
-      (evento) => ({
+            return true
+          }
 
-        id:
-          `evento-${evento.id}`,
 
-        categoria:
-          'evento',
+          const anterior =
+            lista[
+              indice -
+              1
+            ]
 
-        titulo:
-          evento.titulo,
 
-        descricao:
-          evento.descricao,
+          const motoristaAtual =
+            vinculo
+              .motoristas
+              ?.id ??
+            null
 
-        data:
-          evento.data_evento,
 
-        km:
-          evento.km,
+          const motoristaAnterior =
+            anterior
+              .motoristas
+              ?.id ??
+            null
 
-        href:
-          null,
 
-        destaque:
-          evento.tipo_evento.includes(
-            'bloque'
-          ) ||
-          evento.tipo_evento.includes(
-            'crit'
+          return (
+            motoristaAtual !==
+            motoristaAnterior
           )
-            ? 'critico'
+        }
+      )
 
-            : evento.tipo_evento.includes(
-                'libera'
-              ) ||
-              evento.tipo_evento.includes(
-                'concl'
+
+  const origensV2 =
+    new Set<string>(
+
+      eventos
+        .map(
+          (
+            evento
+          ) =>
+            chaveOrigemVida(
+              evento.origem_tipo,
+              evento.origem_id
+            )
+        )
+        .filter(
+          (
+            chave
+          ):
+            chave is string =>
+              Boolean(
+                chave
               )
-              ? 'sucesso'
-              : 'neutro',
-      })
-    ),
+        )
+    )
 
 
-    ...checklists
+  const timeline:
+    TimelineItem[] = [
 
-      .filter(
-        (checklist) =>
-          !origensV2.has(
-            `checklist:${checklist.id}`
-          )
-      )
-
-      .map<TimelineItem>(
-        (checklist) => ({
+      ...eventos.map<
+        TimelineItem
+      >(
+        (
+          evento
+        ) => ({
 
           id:
-            `checklist-${checklist.id}`,
+            `evento-${evento.id}`,
 
           categoria:
-            'checklist',
+            'evento',
 
           titulo:
-            `Checklist ${tipoChecklistLabel(
-              checklist.tipo
-            )}`,
+            evento.titulo,
 
           descricao:
-            `Status: ${checklist.status.replaceAll(
-              '_',
-              ' '
-            )}`,
+            evento.descricao,
 
           data:
-            checklist.data_conclusao ??
-            checklist.data_inicio ??
-            checklist.criado_em,
+            evento.data_evento,
 
           km:
-            checklist.km,
+            evento.km,
 
           href:
-            `/checklists/${checklist.id}`,
+            hrefEventoVida(
+              evento
+            ),
 
           destaque:
-            checklist.status ===
-            'concluido'
-              ? 'sucesso'
-              : 'neutro',
-        })
-      ),
-
-
-    ...auditorias
-
-      .filter(
-        (auditoria) =>
-          !origensV2.has(
-            `auditoria:${auditoria.id}`
-          )
-      )
-
-      .map<TimelineItem>(
-        (auditoria) => ({
-
-          id:
-            `auditoria-${auditoria.id}`,
-
-          categoria:
-            'auditoria',
-
-          titulo:
-            'Auditoria do veículo',
-
-          descricao:
-            `Status: ${auditoria.status.replaceAll(
-              '_',
-              ' '
-            )}`,
-
-          data:
-            auditoria.data_conclusao ??
-            auditoria.data_inicio ??
-            auditoria.criado_em,
-
-          km:
-            auditoria.km,
-
-          href:
-            `/auditorias/${auditoria.id}`,
-
-          destaque:
-            auditoria.status ===
-            'concluida'
-              ? 'sucesso'
-              : 'atencao',
-        })
-      ),
-
-
-    ...ocorrencias
-
-      .filter(
-        (ocorrencia) =>
-          !origensV2.has(
-            `ocorrencia:${ocorrencia.id}`
-          )
-      )
-
-      .map<TimelineItem>(
-        (ocorrencia) => ({
-
-          id:
-            `ocorrencia-${ocorrencia.id}`,
-
-          categoria:
-            'ocorrencia',
-
-          titulo:
-            `Ocorrência #${ocorrencia.numero}`,
-
-          descricao:
-            ocorrencia.descricao,
-
-          data:
-            ocorrencia.criado_em,
-
-          km:
-            null,
-
-          href:
-            `/ocorrencias/${ocorrencia.id}`,
-
-          destaque:
-            ocorrencia.gravidade ===
-            'critica'
+            evento
+              .tipo_evento
+              .includes(
+                'bloque'
+              ) ||
+            evento
+              .tipo_evento
+              .includes(
+                'crit'
+              )
               ? 'critico'
 
-              : ocorrencia.gravidade ===
-                'alta'
-                ? 'atencao'
+              : evento
+                  .tipo_evento
+                  .includes(
+                    'libera'
+                  ) ||
+                evento
+                  .tipo_evento
+                  .includes(
+                    'concl'
+                  )
+                ? 'sucesso'
                 : 'neutro',
         })
       ),
 
 
-    ...vinculos.map<TimelineItem>(
-      (vinculo) => ({
+      ...checklists
 
-        id:
-          `motorista-${vinculo.id}`,
+        .filter(
+          (
+            checklist
+          ) =>
+            !origensV2.has(
+              chaveOrigemVida(
+                'checklist',
+                checklist.id
+              ) as string
+            )
+        )
 
-        categoria:
-          'motorista',
+        .map<
+          TimelineItem
+        >(
+          (
+            checklist
+          ) => ({
 
-        titulo:
-          vinculo.ativo
-            ? 'Motorista atual vinculado'
-            : 'Vínculo de motorista',
+            id:
+              `checklist-${checklist.id}`,
 
-        descricao:
-          vinculo.motoristas
-            ? `${vinculo.motoristas.nome} · Matrícula ${vinculo.motoristas.matricula}`
-            : 'Motorista não identificado',
+            categoria:
+              'checklist',
 
-        data:
-          vinculo.data_inicio,
+            titulo:
+              `Checklist ${tipoChecklistLabel(checklist.tipo)}`,
 
-        km:
-          null,
+            descricao:
+              `Status: ${checklist.status.replaceAll('_', ' ')}`,
 
-        href:
-          null,
+            data:
+              checklist
+                .data_conclusao ??
+              checklist
+                .data_inicio ??
+              checklist
+                .criado_em,
 
-        destaque:
-          vinculo.ativo
-            ? 'sucesso'
-            : 'neutro',
-      })
-    ),
-  ]
+            km:
+              checklist.km,
 
-    .filter(
-      (item) =>
-        Boolean(item.data)
-    )
+            href:
+              `/checklists/${checklist.id}`,
 
-    .sort(
-      (a, b) =>
-        new Date(
-          b.data
-        ).getTime() -
-        new Date(
-          a.data
-        ).getTime()
-    )
+            destaque:
+              checklist.status ===
+                'concluido'
+                ? 'sucesso'
+                : 'neutro',
+          })
+        ),
 
-    .slice(
-      0,
-      100
-    )
+
+      ...auditorias
+
+        .filter(
+          (
+            auditoria
+          ) =>
+            !origensV2.has(
+              chaveOrigemVida(
+                'auditoria',
+                auditoria.id
+              ) as string
+            )
+        )
+
+        .map<
+          TimelineItem
+        >(
+          (
+            auditoria
+          ) => ({
+
+            id:
+              `auditoria-${auditoria.id}`,
+
+            categoria:
+              'auditoria',
+
+            titulo:
+              'Auditoria do veículo',
+
+            descricao:
+              `Status: ${auditoria.status.replaceAll('_', ' ')}`,
+
+            data:
+              auditoria
+                .data_conclusao ??
+              auditoria
+                .data_inicio ??
+              auditoria
+                .criado_em,
+
+            km:
+              auditoria.km,
+
+            href:
+              `/auditorias/${auditoria.id}`,
+
+            destaque:
+              auditoria.status ===
+                'concluida'
+                ? 'sucesso'
+                : 'atencao',
+          })
+        ),
+
+
+      ...ocorrencias
+
+        .filter(
+          (
+            ocorrencia
+          ) =>
+            !origensV2.has(
+              chaveOrigemVida(
+                'ocorrencia',
+                ocorrencia.id
+              ) as string
+            )
+        )
+
+        .map<
+          TimelineItem
+        >(
+          (
+            ocorrencia
+          ) => ({
+
+            id:
+              `ocorrencia-${ocorrencia.id}`,
+
+            categoria:
+              'ocorrencia',
+
+            titulo:
+              `Ocorrência #${ocorrencia.numero}`,
+
+            descricao:
+              ocorrencia.descricao,
+
+            data:
+              ocorrencia.criado_em,
+
+            km:
+              null,
+
+            href:
+              `/ocorrencias/${ocorrencia.id}`,
+
+            destaque:
+              ocorrencia.gravidade ===
+                'critica'
+                ? 'critico'
+
+                : ocorrencia.gravidade ===
+                    'alta'
+                  ? 'atencao'
+                  : 'neutro',
+          })
+        ),
+
+
+      ...vinculosConsolidados
+        .map<
+          TimelineItem
+        >(
+          (
+            vinculo
+          ) => ({
+
+            id:
+              `motorista-${vinculo.id}`,
+
+            categoria:
+              'motorista',
+
+            titulo:
+              vinculo.ativo
+                ? 'Motorista atual vinculado'
+                : 'Vínculo de motorista',
+
+            descricao:
+              vinculo.motoristas
+                ? `${vinculo.motoristas.nome} · Matrícula ${vinculo.motoristas.matricula}`
+                : 'Motorista não identificado',
+
+            data:
+              vinculo.data_inicio,
+
+            km:
+              null,
+
+            href:
+              null,
+
+            destaque:
+              vinculo.ativo
+                ? 'sucesso'
+                : 'neutro',
+          })
+        ),
+    ]
+      .filter(
+        (
+          item
+        ) =>
+          Boolean(
+            item.data
+          )
+      )
+      .sort(
+        (
+          a,
+          b
+        ) =>
+          new Date(
+            b.data
+          ).getTime() -
+          new Date(
+            a.data
+          ).getTime()
+      )
+      .slice(
+        0,
+        100
+      )
 
 
   const ordensAbertas =
     ordens.filter(
-      (ordem) =>
+      (
+        ordem
+      ) =>
         ordem.status !==
           'concluida' &&
         ordem.status !==
@@ -879,7 +1372,9 @@ export async function ProntuarioPainel({
 
   const ocorrenciasAtivas =
     ocorrencias.filter(
-      (ocorrencia) =>
+      (
+        ocorrencia
+      ) =>
         ocorrencia.status !==
           'resolvida' &&
         ocorrencia.status !==
@@ -888,14 +1383,15 @@ export async function ProntuarioPainel({
 
 
   const statusOperacional =
-    veiculo?.status_operacional ??
+    veiculo
+      ?.status_operacional ??
     'não informado'
 
 
   const statusOperacionalLabel =
     STATUS_OPERACIONAL_LABEL[
-      statusOperacional as keyof
-        typeof STATUS_OPERACIONAL_LABEL
+      statusOperacional as
+        keyof typeof STATUS_OPERACIONAL_LABEL
     ] ??
     statusOperacional
 
@@ -903,467 +1399,266 @@ export async function ProntuarioPainel({
   return (
     <div className="space-y-4">
 
-      <div
-        className="
-          grid
-          grid-cols-1
-          sm:grid-cols-2
-          xl:grid-cols-4
-          gap-4
-        "
-      >
+      <MetricStrip
+        columns={4}
+        metrics={[
 
-        <Card padding="sm">
+          {
+            label:
+              'Status operacional',
 
-          <div
-            className="
-              flex
-              items-center
-              gap-3
-            "
-          >
+            value:
+              statusOperacionalLabel,
 
-            <div
-              className="
-                w-10
-                h-10
-                rounded-lg
-                bg-slate-100
-                flex
-                items-center
-                justify-center
-              "
-            >
+            description:
+              veiculo
+                ?.bloqueado_checklist
+                ? 'Bloqueio ativo'
+                : 'Situação atual',
 
-              <Gauge
-                className="
-                  w-5
-                  h-5
-                  text-slate-600
-                "
-              />
+            tone:
+              statusOperacionalTone(
+                statusOperacional,
+                Boolean(
+                  veiculo
+                    ?.bloqueado_checklist
+                )
+              ),
 
-            </div>
+            icon:
+              <Activity className="h-4 w-4" />,
+          },
 
-            <div>
+          {
+            label:
+              'OS abertas',
 
-              <p
-                className="
-                  text-xs
-                  font-medium
-                  text-slate-400
-                "
-              >
-                Status operacional
-              </p>
+            value:
+              ordensAbertas.length,
 
-              <div className="mt-1">
+            description:
+              'Pendências operacionais',
 
-                <Badge
-                  variant={
-                    statusOperacionalVariant(
-                      statusOperacional
-                    )
-                  }
-                >
-                  {
-                    statusOperacionalLabel
-                  }
-                </Badge>
+            tone:
+              ordensAbertas.length > 0
+                ? 'warn'
+                : 'ok',
 
-              </div>
+            icon:
+              <Wrench className="h-4 w-4" />,
+          },
 
-            </div>
+          {
+            label:
+              'Ocorrências ativas',
 
-          </div>
+            value:
+              ocorrenciasAtivas.length,
 
-        </Card>
+            description:
+              'Registros pendentes',
 
+            tone:
+              ocorrenciasAtivas.length > 0
+                ? 'warn'
+                : 'ok',
 
-        <Card padding="sm">
+            icon:
+              <AlertTriangle className="h-4 w-4" />,
+          },
 
-          <div
-            className="
-              flex
-              items-center
-              gap-3
-            "
-          >
+          {
+            label:
+              'Eventos consolidados',
 
-            <div
-              className="
-                w-10
-                h-10
-                rounded-lg
-                bg-blue-50
-                flex
-                items-center
-                justify-center
-              "
-            >
+            value:
+              timeline.length,
 
-              <Wrench
-                className="
-                  w-5
-                  h-5
-                  text-blue-600
-                "
-              />
+            description:
+              'Linha de vida carregada',
 
-            </div>
+            tone:
+              'neutral',
 
-            <div>
-
-              <p
-                className="
-                  text-xs
-                  font-medium
-                  text-slate-400
-                "
-              >
-                OTs abertas
-              </p>
-
-              <p
-                className="
-                  text-lg
-                  font-semibold
-                  text-slate-900
-                "
-              >
-                {
-                  ordensAbertas.length
-                }
-              </p>
-
-            </div>
-
-          </div>
-
-        </Card>
-
-
-        <Card padding="sm">
-
-          <div
-            className="
-              flex
-              items-center
-              gap-3
-            "
-          >
-
-            <div
-              className="
-                w-10
-                h-10
-                rounded-lg
-                bg-orange-50
-                flex
-                items-center
-                justify-center
-              "
-            >
-
-              <AlertTriangle
-                className="
-                  w-5
-                  h-5
-                  text-orange-600
-                "
-              />
-
-            </div>
-
-            <div>
-
-              <p
-                className="
-                  text-xs
-                  font-medium
-                  text-slate-400
-                "
-              >
-                Ocorrências ativas
-              </p>
-
-              <p
-                className="
-                  text-lg
-                  font-semibold
-                  text-slate-900
-                "
-              >
-                {
-                  ocorrenciasAtivas.length
-                }
-              </p>
-
-            </div>
-
-          </div>
-
-        </Card>
-
-
-        <Card padding="sm">
-
-          <div
-            className="
-              flex
-              items-center
-              gap-3
-            "
-          >
-
-            <div
-              className="
-                w-10
-                h-10
-                rounded-lg
-                bg-purple-50
-                flex
-                items-center
-                justify-center
-              "
-            >
-
-              <History
-                className="
-                  w-5
-                  h-5
-                  text-purple-600
-                "
-              />
-
-            </div>
-
-            <div>
-
-              <p
-                className="
-                  text-xs
-                  font-medium
-                  text-slate-400
-                "
-              >
-                Eventos consolidados
-              </p>
-
-              <p
-                className="
-                  text-lg
-                  font-semibold
-                  text-slate-900
-                "
-              >
-                {
-                  timeline.length
-                }
-              </p>
-
-            </div>
-
-          </div>
-
-        </Card>
-
-      </div>
+            icon:
+              <History className="h-4 w-4" />,
+          },
+        ]}
+      />
 
 
       {
-        veiculo?.bloqueado_checklist &&
+        veiculo
+          ?.bloqueado_checklist &&
         (
-          <div
-            className="
-              rounded-xl
-              border
-              border-red-200
-              bg-red-50
-              px-4
-              py-3
-              flex
-              items-start
-              gap-3
-            "
-          >
-
-            <ShieldAlert
-              className="
-                w-5
-                h-5
-                text-red-600
-                mt-0.5
-                shrink-0
-              "
-            />
-
-            <div>
-
-              <p
-                className="
-                  text-sm
-                  font-semibold
-                  text-red-800
-                "
-              >
-                Ativo com bloqueio operacional
-              </p>
-
-              <p
-                className="
-                  text-sm
-                  text-red-700
-                  mt-0.5
-                "
-              >
-                {
-                  veiculo.bloqueio_motivo ||
-                  'Existe uma pendência bloqueante vinculada a este veículo.'
-                }
-              </p>
-
-            </div>
-
-          </div>
+          <AlertStrip
+            tone="danger"
+            message={
+              veiculo
+                .bloqueio_motivo ||
+              'Existe uma pendência bloqueante vinculada a este veículo.'
+            }
+          />
         )
       }
 
 
       <div
         className="
-          grid
-          grid-cols-1
-          xl:grid-cols-3
+          grid grid-cols-1
           gap-4
-          items-start
+          xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]
+          xl:items-start
         "
       >
 
-        <Card
+        <section
           className="
-            xl:col-span-2
+            overflow-hidden
+            rounded-[8px]
+            border border-line
+            bg-white
           "
         >
 
-          <CardHeader
-            title="Linha de Vida do Ativo"
-            description="Histórico cronológico consolidado do veículo"
-          />
+          <div
+            className="
+              flex items-center
+              justify-between
+              gap-4
+              border-b border-line
+              px-4 py-3
+            "
+          >
+
+            <div>
+
+              <h2
+                className="
+                  text-sm
+                  font-semibold
+                  text-ink
+                "
+              >
+                Linha de Vida
+              </h2>
+
+
+              <p
+                className="
+                  mt-0.5
+                  text-xs
+                  text-ink-muted
+                "
+              >
+                Histórico cronológico consolidado do ativo
+              </p>
+
+            </div>
+
+
+            <span
+              className="
+                tabular
+                text-xs
+                text-ink-muted
+              "
+            >
+              {timeline.length} eventos
+            </span>
+
+          </div>
 
 
           {
-            timeline.length === 0
+            timeline.length ===
+            0
               ? (
-
-                <div
-                  className="
-                    flex
-                    flex-col
-                    items-center
-                    justify-center
-                    py-12
-                    text-center
-                  "
-                >
-
-                  <History
-                    className="
-                      w-9
-                      h-9
-                      text-slate-200
-                      mb-3
-                    "
-                  />
-
-                  <p
-                    className="
-                      text-sm
-                      font-medium
-                      text-slate-600
-                    "
-                  >
-                    Nenhum evento registrado ainda
-                  </p>
-
-                  <p
-                    className="
-                      text-xs
-                      text-slate-400
-                      mt-1
-                      max-w-md
-                    "
-                  >
-                    Novos eventos operacionais passarão a compor automaticamente o prontuário deste ativo.
-                  </p>
-
-                </div>
-
-              )
-              : (
-
-                <div className="relative">
-
                   <div
                     className="
-                      absolute
-                      left-5
-                      top-4
-                      bottom-4
-                      w-px
-                      bg-slate-200
+                      flex min-h-[260px]
+                      flex-col
+                      items-center
+                      justify-center
+                      px-6
+                      text-center
                     "
-                  />
+                  >
 
-                  <div className="space-y-1">
+                    <History
+                      className="
+                        h-8 w-8
+                        text-ink-faint
+                      "
+                    />
+
+
+                    <p
+                      className="
+                        mt-3
+                        text-sm
+                        font-semibold
+                        text-ink-secondary
+                      "
+                    >
+                      Nenhum evento registrado
+                    </p>
+
+
+                    <p
+                      className="
+                        mt-1
+                        text-xs
+                        text-ink-muted
+                      "
+                    >
+                      Novos acontecimentos operacionais aparecerão aqui.
+                    </p>
+
+                  </div>
+                )
+              : (
+                  <div
+                    className="
+                      divide-y
+                      divide-line-soft
+                    "
+                  >
 
                     {
                       timeline.map(
-                        (item) => {
+                        (
+                          item
+                        ) => {
 
                           const visual =
                             timelineVisual(
                               item
                             )
 
+
                           const Icone =
                             visual.Icone
 
-                          return (
 
-                            <div
-                              key={item.id}
-                              className="
-                                relative
-                                flex
-                                gap-4
-                                py-3
-                              "
-                            >
+                          const conteudo = (
+                            <>
 
                               <div
-                                className={`
-                                  relative
-                                  z-10
-                                  w-10
-                                  h-10
-                                  rounded-full
-                                  border
-                                  flex
-                                  items-center
-                                  justify-center
+                                className="
+                                  grid h-8 w-8
                                   shrink-0
-                                  ${visual.classe}
-                                `}
+                                  place-items-center
+                                  rounded-[7px]
+                                  border border-line
+                                  bg-surface-subtle
+                                  text-ink-muted
+                                "
                               >
-
                                 <Icone
-                                  className="
-                                    w-4
-                                    h-4
-                                  "
+                                  className="h-4 w-4"
+                                  strokeWidth={1.7}
                                 />
-
                               </div>
 
 
@@ -1371,83 +1666,75 @@ export async function ProntuarioPainel({
                                 className="
                                   min-w-0
                                   flex-1
-                                  rounded-lg
-                                  border
-                                  border-slate-100
-                                  bg-slate-50/60
-                                  px-4
-                                  py-3
                                 "
                               >
 
                                 <div
                                   className="
-                                    flex
-                                    flex-col
-                                    md:flex-row
-                                    md:items-start
-                                    md:justify-between
-                                    gap-2
+                                    flex flex-col
+                                    justify-between
+                                    gap-1
+                                    sm:flex-row
+                                    sm:items-start
                                   "
                                 >
 
                                   <div className="min-w-0">
 
-                                    {
-                                      item.href
-                                        ? (
+                                    <div
+                                      className="
+                                        flex flex-wrap
+                                        items-center
+                                        gap-2
+                                      "
+                                    >
 
-                                          <Link
-                                            href={
-                                              item.href
-                                            }
-                                            className="
-                                              text-sm
-                                              font-semibold
-                                              text-slate-900
-                                              hover:text-blue-700
-                                            "
-                                          >
-                                            {
-                                              item.titulo
-                                            }
-                                          </Link>
+                                      <StatusDot
+                                        tone={
+                                          visual.tone
+                                        }
+                                        className="
+                                          text-[10px]
+                                          text-ink-muted
+                                        "
+                                      >
+                                        {
+                                          visual
+                                            .categoria
+                                        }
+                                      </StatusDot>
 
-                                        )
-                                        : (
 
-                                          <p
-                                            className="
-                                              text-sm
-                                              font-semibold
-                                              text-slate-900
-                                            "
-                                          >
-                                            {
-                                              item.titulo
-                                            }
-                                          </p>
-                                        )
-                                    }
+                                      <p
+                                        className="
+                                          text-sm
+                                          font-semibold
+                                          text-ink
+                                        "
+                                      >
+                                        {item.titulo}
+                                      </p>
+
+                                    </div>
 
 
                                     {
                                       item.descricao &&
                                       (
-
                                         <p
                                           className="
-                                            text-sm
-                                            text-slate-500
                                             mt-1
+                                            line-clamp-2
                                             whitespace-pre-line
+                                            text-xs
+                                            leading-relaxed
+                                            text-ink-muted
                                           "
                                         >
                                           {
                                             item.descricao
                                           }
                                         </p>
-
                                       )
                                     }
 
@@ -1456,16 +1743,18 @@ export async function ProntuarioPainel({
 
                                   <div
                                     className="
-                                      md:text-right
                                       shrink-0
+                                      sm:text-right
                                     "
                                   >
 
                                     <p
                                       className="
-                                        text-xs
+                                        tabular
+                                        whitespace-nowrap
+                                        text-[11px]
                                         font-medium
-                                        text-slate-500
+                                        text-ink-muted
                                       "
                                     >
                                       {
@@ -1477,14 +1766,15 @@ export async function ProntuarioPainel({
 
 
                                     {
-                                      item.km !== null &&
+                                      item.km !==
+                                      null &&
                                       (
-
                                         <p
                                           className="
-                                            text-[11px]
-                                            text-slate-400
+                                            tabular
                                             mt-0.5
+                                            text-[10px]
+                                            text-ink-faint
                                           "
                                         >
                                           {
@@ -1493,7 +1783,6 @@ export async function ProntuarioPainel({
                                             )
                                           }
                                         </p>
-
                                       )
                                     }
 
@@ -1503,263 +1792,366 @@ export async function ProntuarioPainel({
 
                               </div>
 
-                            </div>
+                            </>
+                          )
 
+
+                          if (
+                            item.href
+                          ) {
+
+                            return (
+                              <Link
+                                key={
+                                  item.id
+                                }
+                                href={
+                                  item.href
+                                }
+                                className="
+                                  flex gap-3
+                                  px-4 py-3
+                                  transition-colors
+                                  hover:bg-surface-subtle
+                                "
+                              >
+                                {conteudo}
+                              </Link>
+                            )
+                          }
+
+
+                          return (
+                            <div
+                              key={
+                                item.id
+                              }
+                              className="
+                                flex gap-3
+                                px-4 py-3
+                              "
+                            >
+                              {conteudo}
+                            </div>
                           )
                         }
                       )
                     }
 
                   </div>
-
-                </div>
-              )
+                )
           }
 
-        </Card>
+        </section>
 
 
-        <Card>
+        <aside
+          className="
+            overflow-hidden
+            rounded-[8px]
+            border border-line
+            bg-white
+          "
+        >
 
-          <CardHeader
-            title="Ordens de Trabalho"
-            description="Pendências operacionais do ativo"
-          />
+          <div
+            className="
+              border-b border-line
+              px-4 py-3
+            "
+          >
+
+            <div
+              className="
+                flex items-center
+                justify-between
+                gap-3
+              "
+            >
+
+              <div>
+
+                <h2
+                  className="
+                    text-sm
+                    font-semibold
+                    text-ink
+                  "
+                >
+                  Ordens de Serviço
+                </h2>
+
+
+                <p
+                  className="
+                    mt-0.5
+                    text-xs
+                    text-ink-muted
+                  "
+                >
+                  Pendências do ativo
+                </p>
+
+              </div>
+
+
+              <span
+                className="
+                  tabular
+                  text-xs
+                  font-semibold
+                  text-ink-muted
+                "
+              >
+                {
+                  ordensAbertas.length
+                }
+              </span>
+
+            </div>
+
+          </div>
 
 
           {
-            ordensAbertas.length === 0
+            ordensAbertas.length ===
+            0
               ? (
-
-                <div
-                  className="
-                    flex
-                    flex-col
-                    items-center
-                    justify-center
-                    py-9
-                    text-center
-                  "
-                >
-
-                  <CheckCircle2
+                  <div
                     className="
-                      w-8
-                      h-8
-                      text-green-200
-                      mb-2
-                    "
-                  />
-
-                  <p
-                    className="
-                      text-sm
-                      font-medium
-                      text-slate-600
+                      flex min-h-[180px]
+                      flex-col
+                      items-center
+                      justify-center
+                      px-5
+                      text-center
                     "
                   >
-                    Nenhuma OT aberta
-                  </p>
 
-                  <p
-                    className="
-                      text-xs
-                      text-slate-400
-                      mt-1
-                    "
-                  >
-                    O ativo não possui ordem de trabalho pendente no core V2.
-                  </p>
+                    <CheckCircle2
+                      className="
+                        h-7 w-7
+                        text-state-ok
+                      "
+                      strokeWidth={1.5}
+                    />
 
-                </div>
 
-              )
+                    <p
+                      className="
+                        mt-3
+                        text-sm
+                        font-semibold
+                        text-ink-secondary
+                      "
+                    >
+                      Nenhuma OS aberta
+                    </p>
+
+
+                    <p
+                      className="
+                        mt-1
+                        text-xs
+                        text-ink-muted
+                      "
+                    >
+                      O ativo não possui Ordem de Serviço pendente.
+                    </p>
+
+                  </div>
+                )
               : (
+                  <div
+                    className="
+                      divide-y
+                      divide-line-soft
+                    "
+                  >
 
-                <div className="space-y-3">
+                    {
+                      ordensAbertas
+                        .slice(
+                          0,
+                          8
+                        )
+                        .map(
+                          (
+                            ordem
+                          ) => (
 
-                  {
-                    ordensAbertas
-
-                      .slice(
-                        0,
-                        8
-                      )
-
-                      .map(
-                        (ordem) => (
-
-                          <div
-                            key={
-                              ordem.id
-                            }
-                            className="
-                              rounded-lg
-                              border
-                              border-slate-200
-                              p-3
-                            "
-                          >
-
-                            <div
+                            <Link
+                              key={
+                                ordem.id
+                              }
+                              href={
+                                `/os/${ordem.id}`
+                              }
                               className="
-                                flex
-                                flex-wrap
-                                items-center
-                                gap-1.5
+                                block
+                                px-4 py-3
+                                transition-colors
+                                hover:bg-surface-subtle
                               "
                             >
 
-                              <span
+                              <div
                                 className="
-                                  text-[11px]
-                                  font-mono
-                                  font-semibold
-                                  text-slate-400
+                                  flex items-start
+                                  justify-between
+                                  gap-3
                                 "
                               >
-                                OT #{ordem.numero}
-                              </span>
+
+                                <div>
+
+                                  <p
+                                    className="
+                                      tabular
+                                      text-[11px]
+                                      font-semibold
+                                      text-navy-700
+                                    "
+                                  >
+                                    OS #
+                                    {
+                                      String(
+                                        ordem.numero
+                                      )
+                                        .padStart(
+                                          6,
+                                          '0'
+                                        )
+                                    }
+                                  </p>
 
 
-                              <Badge
-                                variant={
-                                  statusOTVariant(
-                                    ordem.status
+                                  <p
+                                    className="
+                                      mt-1
+                                      line-clamp-2
+                                      text-sm
+                                      font-semibold
+                                      text-ink
+                                    "
+                                  >
+                                    {
+                                      ordem.titulo
+                                    }
+                                  </p>
+
+                                </div>
+
+
+                                {
+                                  ordem
+                                    .bloqueia_veiculo &&
+                                  (
+                                    <ShieldAlert
+                                      className="
+                                        h-4 w-4
+                                        shrink-0
+                                        text-state-danger
+                                      "
+                                    />
                                   )
                                 }
+
+                              </div>
+
+
+                              <div
+                                className="
+                                  mt-2
+                                  flex flex-wrap
+                                  items-center
+                                  gap-x-4
+                                  gap-y-1
+                                "
                               >
-                                {
-                                  STATUS_OT_LABEL[
-                                    ordem.status
-                                  ]
-                                }
-                              </Badge>
 
-
-                              <Badge
-                                variant={
-                                  prioridadeVariant(
-                                    ordem.prioridade
-                                  )
-                                }
-                              >
-                                {
-                                  PRIORIDADE_LABEL[
-                                    ordem.prioridade
-                                  ]
-                                }
-                              </Badge>
-
-
-                              {
-                                ordem.bloqueia_veiculo &&
-                                (
-                                  <Badge variant="red">
-                                    Bloqueante
-                                  </Badge>
-                                )
-                              }
-
-                            </div>
-
-
-                            <p
-                              className="
-                                text-sm
-                                font-semibold
-                                text-slate-900
-                                mt-2
-                              "
-                            >
-                              {
-                                ordem.titulo
-                              }
-                            </p>
-
-
-                            {
-                              ordem.descricao &&
-                              (
-
-                                <p
-                                  className="
-                                    text-xs
-                                    text-slate-500
-                                    mt-1
-                                    line-clamp-3
-                                  "
+                                <StatusDot
+                                  tone={
+                                    statusOsTone(
+                                      ordem.status
+                                    )
+                                  }
+                                  className="text-xs"
                                 >
                                   {
-                                    ordem.descricao
+                                    STATUS_OS_LABEL[
+                                      ordem.status
+                                    ]
                                   }
-                                </p>
-
-                              )
-                            }
+                                </StatusDot>
 
 
-                            <div
-                              className="
-                                mt-2
-                                pt-2
-                                border-t
-                                border-slate-100
-                                text-[11px]
-                                text-slate-400
-                                space-y-0.5
-                              "
-                            >
+                                <StatusDot
+                                  tone={
+                                    prioridadeTone(
+                                      ordem.prioridade
+                                    )
+                                  }
+                                  className="text-xs"
+                                >
+                                  {
+                                    PRIORIDADE_LABEL[
+                                      ordem.prioridade
+                                    ]
+                                  }
+                                </StatusDot>
 
-                              <p>
-                                Aberta em {
-                                  formatarDataHora(
-                                    ordem.criado_em
+                              </div>
+
+
+                              <div
+                                className="
+                                  mt-2
+                                  flex items-center
+                                  justify-between
+                                  gap-2
+                                  text-[10px]
+                                  text-ink-faint
+                                "
+                              >
+
+                                <span className="tabular">
+                                  {
+                                    formatarDataHora(
+                                      ordem.criado_em
+                                    )
+                                  }
+                                </span>
+
+
+                                {
+                                  ordem
+                                    .km_abertura !==
+                                    null &&
+                                  (
+                                    <span className="tabular">
+                                      {
+                                        formatarKm(
+                                          ordem
+                                            .km_abertura
+                                        )
+                                      }
+                                    </span>
                                   )
                                 }
-                              </p>
 
+                              </div>
 
-                              {
-                                ordem.prazo_em &&
-                                (
-                                  <p>
-                                    Prazo: {
-                                      formatarDataHora(
-                                        ordem.prazo_em
-                                      )
-                                    }
-                                  </p>
-                                )
-                              }
-
-
-                              {
-                                ordem.km_abertura !== null &&
-                                (
-                                  <p>
-                                    {
-                                      formatarKm(
-                                        ordem.km_abertura
-                                      )
-                                    }
-                                  </p>
-                                )
-                              }
-
-                            </div>
-
-                          </div>
-
+                            </Link>
+                          )
                         )
-                      )
-                  }
+                    }
 
-                </div>
-              )
+                  </div>
+                )
           }
 
-        </Card>
+        </aside>
 
       </div>
 

@@ -2,8 +2,7 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { INTERVALO_AUDITORIA_DIAS } from '@/lib/constants'
-import { encaminharOcorrenciaParaManutencao } from '@/lib/email/ocorrencias'
+import { notificarOrdensCriadasDoChecklist } from '@/lib/email/os'
 
 // ============================================================
 // TIPOS
@@ -11,19 +10,152 @@ import { encaminharOcorrenciaParaManutencao } from '@/lib/email/ocorrencias'
 
 export type RespostaItemInput = {
   item_id: string
-  resposta: 'ok' | 'nao_tem' | 'nao_ok' | 'nao_aplica' | null
+
+  resposta:
+    'ok' |
+    'nao_tem' |
+    'nao_ok' |
+    'nao_aplica' |
+    null
+
   observacao?: string
-  fotos?: { storage_path: string; nome_original: string; tamanho_bytes: number; mime_type: string }[]
+
+  defeito_ids?: string[]
+
+  defeitos_contexto?: Record<
+    string,
+    Record<
+      string,
+      string | number | boolean | null
+    >
+  >
+
+  pneus?: Array<{
+    lado: string
+
+    eixo:
+      number | null
+
+    posicao:
+      string
+
+    defeito_ids:
+      string[]
+  }>
+
+  fotos?: {
+    storage_path: string
+    nome_original: string
+    tamanho_bytes: number
+    mime_type: string
+  }[]
 }
+
+export type PendenciaAtivaChecklist = {
+
+  ordem_id:
+    string
+
+  ordem_numero:
+    number
+
+  modulo_id:
+    string |
+    null
+
+  modulo_codigo:
+    string |
+    null
+
+  modulo_nome:
+    string |
+    null
+
+  item_id:
+    string
+
+  item_nome:
+    string
+
+  defeito_id:
+    string
+
+  defeito_nome:
+    string
+
+  status_ordem:
+    string
+
+  bloqueia_veiculo:
+    boolean
+
+  contexto_chave:
+    unknown
+
+  criado_em:
+    string
+}
+
+
+export type PendenciaValidacaoInput = {
+
+  ordem_id:
+    string
+
+  item_id:
+    string
+
+  defeito_id:
+    string
+
+  contexto_chave:
+    unknown
+
+  observacao?:
+    string
+}
+
+export type FotoBaseChecklistInput = {
+  slot_id: string
+  storage_path: string
+  nome_original: string
+  tamanho_bytes: number
+  mime_type: string
+}
+
 
 export type FinalizarChecklistInput = {
   veiculo_id: string
   motorista_id?: string
   template_version_id: string
-  tipo: 'base' | 'saida' | 'retorno'
+
+  checklist_perfil_id?: string
+  contexto_id?: string
+
+  tipo:
+    | 'inicial'
+    | 'periodico'
+    | 'operacional'
+
+    // Compatibilidade temporária com telas legadas.
+    | 'base'
+    | 'saida'
+    | 'retorno'
+
   km?: number
   observacoes_gerais?: string
+  avarias_visuais?:
+    import(
+      '@/lib/checklist-avarias'
+    ).AvariasVisuaisPayload
   respostas: RespostaItemInput[]
+
+
+  fotos_base?:
+    FotoBaseChecklistInput[]
+  pendencias_validacao?:
+    PendenciaValidacaoInput[]
+
   latitude?: number
   longitude?: number
 }
@@ -32,130 +164,1164 @@ export type FinalizarChecklistInput = {
 // INICIAR CHECKLIST — busca veículo + template aplicável
 // ============================================================
 
-export async function dadosParaIniciarChecklist(veiculoId: string) {
+export async function dadosParaIniciarChecklist(
+  veiculoId: string,
+  natureza?: 'inicial' | 'periodico' | 'operacional',
+  contextoId?: string
+) {
   const supabase = await createClient()
 
-  const { data: veiculo, error: errVeiculo } = await supabase
+  // ==========================================================
+  // VEICULO
+  // ==========================================================
+
+  const {
+    data: veiculo,
+    error: errVeiculo,
+  } = await supabase
     .from('veiculos')
-    .select('id, placa, tipo, km_atual, checklist_base_concluido, empresa_id, bloqueado_checklist, status_operacional, bloqueio_motivo, ocorrencia_bloqueante_id')
+    .select(`
+      id,
+      placa,
+      tipo,
+      km_atual,
+      checklist_base_concluido,
+      empresa_id,
+      bloqueado_checklist,
+      status_operacional,
+      bloqueio_motivo,
+      ocorrencia_bloqueante_id,
+      checklist_perfil_id
+    `)
     .eq('id', veiculoId)
     .single()
 
-  if (errVeiculo) throw new Error(errVeiculo.message)
+  if (errVeiculo) {
+    throw new Error(errVeiculo.message)
+  }
 
-  if (veiculo.bloqueado_checklist && veiculo.ocorrencia_bloqueante_id) {
+  /*
+   * Bloqueio operacional NÃO bloqueia inspeção.
+   *
+   * O veículo pode estar:
+   *
+   * bloqueado,
+   * em oficina,
+   * aguardando validação,
+   * com OS aberta,
+   *
+   * e ainda assim ser novamente inspecionado.
+   */
+
+
+  // ==========================================================
+  // PERFIL EXPLICITO
+  // ==========================================================
+
+  if (!veiculo.checklist_perfil_id) {
     throw new Error(
-      `Checklist bloqueado para este veículo. Existe uma ocorrência bloqueante em tratativa. ${veiculo.bloqueio_motivo ?? ''}`
+      `O veículo ${veiculo.placa} ainda não possui perfil de checklist configurado.`
     )
   }
 
-  // Busca o template ativo com versão publicada mais recente
-  const { data: templates, error: errTemplates } = await supabase
-    .from('checklist_templates')
-    .select('id, nome, versao_atual_id')
+
+  const {
+    data: perfil,
+    error: errPerfil,
+  } = await supabase
+    .from('checklist_perfis')
+    .select(`
+      id,
+      codigo,
+      nome,
+      template_id,
+      controlador_modulo_id,
+      layout_mobile,
+      intervalo_dias,
+      exige_inicial,
+      permite_operacional
+    `)
+    .eq(
+      'id',
+      veiculo.checklist_perfil_id
+    )
     .eq('ativo', true)
-    .limit(1)
-
-  if (errTemplates) throw new Error(errTemplates.message)
-  if (!templates || templates.length === 0) {
-    throw new Error('Nenhum template de checklist ativo foi encontrado. Configure um template primeiro.')
-  }
-
-  const template = templates[0]
-
-  if (!template.versao_atual_id) {
-    throw new Error('O template ativo ainda não possui uma versão publicada.')
-  }
-
-  const { data: versao, error: errVersao } = await supabase
-    .from('checklist_template_versions')
-    .select('id, versao, publicado')
-    .eq('id', template.versao_atual_id)
     .single()
 
-  if (errVersao) throw new Error(errVersao.message)
-  if (!versao.publicado) {
-    throw new Error('A versão atual do template não está publicada.')
+
+  if (errPerfil) {
+    throw new Error(
+      `Erro ao carregar perfil do checklist: ${errPerfil.message}`
+    )
   }
 
-  // Busca categorias e itens aplicáveis ao tipo deste veículo
-  const colunaAplica = `aplica_${veiculo.tipo}` as
-    | 'aplica_cavalo' | 'aplica_carreta' | 'aplica_bau'
-    | 'aplica_truck' | 'aplica_carro_passeio' | 'aplica_guindaste'
 
-  const { data: categorias, error: errCategorias } = await supabase
+  if (!perfil.template_id) {
+    throw new Error(
+      `O perfil "${perfil.nome}" ainda não possui template configurado.`
+    )
+  }
+
+
+  // ==========================================================
+  // TEMPLATE DO PERFIL
+  // ==========================================================
+
+  const {
+    data: template,
+    error: errTemplate,
+  } = await supabase
+    .from('checklist_templates')
+    .select(`
+      id,
+      nome,
+      versao_atual_id,
+      ativo
+    `)
+    .eq(
+      'id',
+      perfil.template_id
+    )
+    .eq('ativo', true)
+    .single()
+
+
+  if (errTemplate) {
+    throw new Error(
+      `Erro ao carregar template do perfil: ${errTemplate.message}`
+    )
+  }
+
+
+  if (!template.versao_atual_id) {
+    throw new Error(
+      `O template "${template.nome}" ainda não possui versão publicada.`
+    )
+  }
+
+
+  const {
+    data: versao,
+    error: errVersao,
+  } = await supabase
+    .from('checklist_template_versions')
+    .select(`
+      id,
+      template_id,
+      versao,
+      publicado
+    `)
+    .eq(
+      'id',
+      template.versao_atual_id
+    )
+    .single()
+
+
+  if (errVersao) {
+    throw new Error(
+      `Erro ao carregar versão do template: ${errVersao.message}`
+    )
+  }
+
+
+  if (!versao.publicado) {
+    throw new Error(
+      `A versão atual do template "${template.nome}" não está publicada.`
+    )
+  }
+
+
+  if (
+    versao.template_id !==
+    perfil.template_id
+  ) {
+    throw new Error(
+      'A versão publicada não pertence ao template configurado para o perfil.'
+    )
+  }
+
+
+  // ==========================================================
+  // NATUREZA + CONTEXTO
+  // ==========================================================
+
+  const {
+    data: regrasContexto,
+    error: errRegrasContexto,
+  } = await supabase
+    .from('checklist_perfil_contextos')
+    .select(`
+      contexto_id,
+      natureza,
+      padrao
+    `)
+    .eq(
+      'perfil_id',
+      perfil.id
+    )
+    .eq('ativo', true)
+
+
+  if (errRegrasContexto) {
+    throw new Error(
+      `Erro ao carregar contextos do perfil: ${errRegrasContexto.message}`
+    )
+  }
+
+
+  const contextoIds = [
+    ...new Set(
+      (regrasContexto ?? []).map(
+        (regra) =>
+          regra.contexto_id
+      )
+    ),
+  ]
+
+
+  const {
+    data: contextos,
+    error: errContextos,
+  } =
+    contextoIds.length > 0
+      ? await supabase
+          .from('checklist_contextos')
+          .select(`
+            id,
+            codigo,
+            nome,
+            descricao
+          `)
+          .in(
+            'id',
+            contextoIds
+          )
+          .eq('ativo', true)
+      : {
+          data: [],
+          error: null,
+        }
+
+
+  if (errContextos) {
+    throw new Error(
+      `Erro ao carregar contextos: ${errContextos.message}`
+    )
+  }
+
+
+  const contextoMap =
+    new Map(
+      (contextos ?? []).map(
+        (contexto) => [
+          contexto.id,
+          contexto,
+        ]
+      )
+    )
+
+
+  const opcoesContexto =
+    (regrasContexto ?? [])
+      .map(
+        (regra) => {
+
+          const contexto =
+            contextoMap.get(
+              regra.contexto_id
+            )
+
+          if (!contexto) {
+            return null
+          }
+
+          return {
+            contexto_id:
+              contexto.id,
+
+            contexto_codigo:
+              contexto.codigo,
+
+            contexto_nome:
+              contexto.nome,
+
+            contexto_descricao:
+              contexto.descricao,
+
+            natureza:
+              regra.natureza as
+                | 'inicial'
+                | 'periodico'
+                | 'operacional',
+
+            padrao:
+              Boolean(
+                regra.padrao
+              ),
+          }
+        }
+      )
+      .filter(
+        (
+          item
+        ): item is NonNullable<
+          typeof item
+        > =>
+          item !== null
+      )
+
+
+  if (opcoesContexto.length === 0) {
+    throw new Error(
+      `O perfil "${perfil.nome}" não possui contextos de inspeção configurados.`
+    )
+  }
+
+
+  const naturezaPadrao =
+    !veiculo.checklist_base_concluido &&
+    perfil.exige_inicial
+      ? 'inicial'
+      : (
+          opcoesContexto.find(
+            (opcao) =>
+              opcao.padrao
+          )?.natureza ??
+          'periodico'
+        )
+
+
+  const naturezaEscolhida =
+    natureza ??
+    naturezaPadrao
+
+
+  const contextosDaNatureza =
+    opcoesContexto.filter(
+      (opcao) =>
+        opcao.natureza ===
+        naturezaEscolhida
+    )
+
+
+  if (contextosDaNatureza.length === 0) {
+    throw new Error(
+      `O perfil "${perfil.nome}" não permite checklist ${naturezaEscolhida}.`
+    )
+  }
+
+
+  const contextoEscolhido =
+    contextoId
+      ? contextosDaNatureza.find(
+          (opcao) =>
+            opcao.contexto_id ===
+            contextoId
+        )
+      : (
+          contextosDaNatureza.find(
+            (opcao) =>
+              opcao.padrao
+          ) ??
+          contextosDaNatureza[0]
+        )
+
+
+  if (!contextoEscolhido) {
+    throw new Error(
+      'O contexto selecionado não pertence à natureza de inspeção escolhida.'
+    )
+  }
+
+
+  // ==========================================================
+  // CATEGORIAS DO TEMPLATE EXPLICITO
+  //
+  // Perfil passou a ser a fonte da verdade.
+  // Não usamos mais aplica_cavalo / aplica_carro_passeio
+  // como mecanismo principal de escolha de checklist.
+  // ==========================================================
+
+  const {
+    data: categorias,
+    error: errCategorias,
+  } = await supabase
     .from('checklist_categorias')
     .select(`
-      id, nome, descricao, ordem,
+      id,
+      nome,
+      descricao,
+      ordem,
       checklist_items(
-        id, nome, descricao, tipo_resposta, exige_foto, exige_obs_se_nao_ok,
-        item_critico, ordem, ativo,
-        aplica_cavalo, aplica_carreta, aplica_bau, aplica_truck, aplica_carro_passeio, aplica_guindaste
+        id,
+        nome,
+        descricao,
+        tipo_resposta,
+        exige_foto,
+        exige_obs_se_nao_ok,
+        item_critico,
+        tipo_detalhamento,
+        ordem,
+        ativo,
+        aplica_cavalo,
+        aplica_carreta,
+        aplica_bau,
+        aplica_truck,
+        aplica_carro_passeio,
+        aplica_guindaste
       )
     `)
-    .eq('template_version_id', template.versao_atual_id)
+    .eq(
+      'template_version_id',
+      template.versao_atual_id
+    )
     .eq('ativo', true)
-    .order('ordem', { ascending: true })
+    .order(
+      'ordem',
+      {
+        ascending: true,
+      }
+    )
 
-  if (errCategorias) throw new Error(errCategorias.message)
 
-  // Campos como data, hora, placa, km, motorista, matrícula e tipo de movimentação
-  // são metadados do checklist. Eles são preenchidos na tela inicial e salvos
-  // diretamente no registro do checklist, portanto não devem aparecer como perguntas.
-  const categoriasMetadados = new Set(['dados gerais'])
-  const itensMetadados = new Set([
-    'data do checklist',
-    'hora do checklist',
-    'placa / identificação do veículo',
-    'placa / identificacao do veiculo',
-    'km / horímetro',
-    'km / horimetro',
-    'motorista / operador',
-    'matrícula',
-    'matricula',
-    'tipo de movimentação: saída ou retorno',
-    'tipo de movimentacao: saida ou retorno',
-  ])
-
-  const normalizarNome = (valor: string) =>
-    valor
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim()
-      .toLowerCase()
-
-  // Filtra apenas itens ativos, aplicáveis ao tipo do veículo e que sejam perguntas reais.
-  const categoriasFiltradas = (categorias ?? [])
-    .filter((cat) => !categoriasMetadados.has(normalizarNome(cat.nome)))
-    .map((cat) => ({
-      ...cat,
-      checklist_items: (cat.checklist_items ?? [])
-        .filter((item) => {
-          const nomeNormalizado = normalizarNome(item.nome)
-          return (
-            item.ativo &&
-            (item as never as Record<string, boolean>)[colunaAplica] &&
-            !itensMetadados.has(nomeNormalizado)
-          )
-        })
-        .sort((a, b) => a.ordem - b.ordem),
-    }))
-    .filter((cat) => cat.checklist_items.length > 0)
-
-  const totalItens = categoriasFiltradas.reduce((acc, c) => acc + c.checklist_items.length, 0)
-  if (totalItens === 0) {
-    throw new Error(`O template não possui itens aplicáveis ao tipo de veículo "${veiculo.tipo}".`)
+  if (errCategorias) {
+    throw new Error(
+      errCategorias.message
+    )
   }
+
+
+  const categoriasMetadados =
+    new Set([
+      'dados gerais',
+    ])
+
+
+  const itensMetadados =
+    new Set([
+      'data do checklist',
+      'hora do checklist',
+      'placa / identificação do veículo',
+      'placa / identificacao do veiculo',
+      'km / horímetro',
+      'km / horimetro',
+      'motorista / operador',
+      'matrícula',
+      'matricula',
+      'tipo de movimentação: saída ou retorno',
+      'tipo de movimentacao: saida ou retorno',
+    ])
+
+
+  const normalizarNome =
+    (
+      valor:
+        string
+    ) =>
+      valor
+        .normalize('NFD')
+        .replace(
+          /[\u0300-\u036f]/g,
+          ''
+        )
+        .trim()
+        .toLowerCase()
+
+
+  const categoriasFiltradas =
+    (categorias ?? [])
+      .filter(
+        (categoria) =>
+          !categoriasMetadados.has(
+            normalizarNome(
+              categoria.nome
+            )
+          )
+      )
+      .map(
+        (categoria) => ({
+
+          ...categoria,
+
+          checklist_items:
+            (
+              categoria
+                .checklist_items ??
+              []
+            )
+              .filter(
+                (item) => {
+
+                  const nome =
+                    normalizarNome(
+                      item.nome
+                    )
+
+                  return (
+                    item.ativo &&
+                    !itensMetadados.has(
+                      nome
+                    )
+                  )
+                }
+              )
+              .sort(
+                (a, b) =>
+                  a.ordem -
+                  b.ordem
+              ),
+        })
+      )
+      .filter(
+        (categoria) =>
+          categoria
+            .checklist_items
+            .length >
+          0
+      )
+
+
+  const totalItens =
+    categoriasFiltradas.reduce(
+      (
+        total,
+        categoria
+      ) =>
+        total +
+        categoria
+          .checklist_items
+          .length,
+      0
+    )
+
+
+  if (totalItens === 0) {
+    throw new Error(
+      `O template "${template.nome}" não possui itens operacionais.`
+    )
+  }
+
+
+  // ==========================================================
+  // MATRIZ DE DEFEITOS
+  // ==========================================================
+
+  const itemIds = [
+    ...new Set(
+      categoriasFiltradas.flatMap(
+        (categoria) =>
+          categoria.checklist_items.map(
+            (item) =>
+              item.id
+          )
+      )
+    ),
+  ]
+
+
+  // ==========================================================
+  // P5.6-D5-A
+  // POLITICA DE FOTO POR NATUREZA
+  // ==========================================================
+
+  type PoliticaFotoItemRow = {
+    item_id: string
+    exige_inicial: boolean
+    exige_periodico: boolean
+    exige_operacional: boolean
+    exige_se_nao_ok: boolean
+  }
+
+
+  let politicasFotoItens:
+    PoliticaFotoItemRow[] =
+      []
+
+
+  if (
+    itemIds.length >
+      0
+  ) {
+
+    const {
+      data:
+        politicasFotoData,
+
+      error:
+        politicasFotoError,
+    } =
+      await supabase
+        .from(
+          'checklist_item_foto_politicas'
+        )
+        .select(`
+          item_id,
+          exige_inicial,
+          exige_periodico,
+          exige_operacional,
+          exige_se_nao_ok
+        `)
+        .in(
+          'item_id',
+          itemIds
+        )
+
+
+    if (politicasFotoError) {
+
+      throw new Error(
+        `Erro ao carregar políticas de foto: ${politicasFotoError.message}`
+      )
+    }
+
+
+    politicasFotoItens =
+      (
+        politicasFotoData ??
+        []
+      ) as
+        PoliticaFotoItemRow[]
+  }
+
+
+  const politicaFotoMap =
+    new Map<
+      string,
+      PoliticaFotoItemRow
+    >(
+      politicasFotoItens.map(
+        (
+          politica
+        ) => [
+          politica.item_id,
+          politica,
+        ]
+      )
+    )
+
+
+  type RelacaoDefeitoRow = {
+    item_id: string
+    defeito_id: string
+    padrao: boolean
+    ordem: number
+  }
+
+
+  type DefeitoRow = {
+    id: string
+    nome: string
+    impeditivo: boolean
+    grupo_id: string
+  }
+
+
+  type GrupoRow = {
+    id: string
+    nome: string
+  }
+
+
+  let relacoes:
+    RelacaoDefeitoRow[] =
+      []
+
+  let defeitos:
+    DefeitoRow[] =
+      []
+
+  let grupos:
+    GrupoRow[] =
+      []
+
+
+  if (itemIds.length > 0) {
+
+    const {
+      data: relacoesData,
+      error: relacoesError,
+    } = await supabase
+      .from(
+        'checklist_item_defeitos'
+      )
+      .select(`
+        item_id,
+        defeito_id,
+        padrao,
+        ordem
+      `)
+      .in(
+        'item_id',
+        itemIds
+      )
+      .eq(
+        'ativo',
+        true
+      )
+      .order(
+        'ordem',
+        {
+          ascending: true,
+        }
+      )
+
+
+    if (relacoesError) {
+      throw new Error(
+        `Erro ao carregar matriz de defeitos: ${relacoesError.message}`
+      )
+    }
+
+
+    relacoes =
+      (
+        relacoesData ??
+        []
+      ) as
+        RelacaoDefeitoRow[]
+
+
+    const defeitoIds = [
+      ...new Set(
+        relacoes.map(
+          (relacao) =>
+            relacao.defeito_id
+        )
+      ),
+    ]
+
+
+    if (defeitoIds.length > 0) {
+
+      const {
+        data: defeitosData,
+        error: defeitosError,
+      } = await supabase
+        .from(
+          'manutencao_defeitos'
+        )
+        .select(`
+          id,
+          nome,
+          impeditivo,
+          grupo_id
+        `)
+        .in(
+          'id',
+          defeitoIds
+        )
+        .eq(
+          'ativo',
+          true
+        )
+
+
+      if (defeitosError) {
+        throw new Error(
+          `Erro ao carregar defeitos: ${defeitosError.message}`
+        )
+      }
+
+
+      defeitos =
+        (
+          defeitosData ??
+          []
+        ) as
+          DefeitoRow[]
+
+
+      const grupoIds = [
+        ...new Set(
+          defeitos.map(
+            (defeito) =>
+              defeito.grupo_id
+          )
+        ),
+      ]
+
+
+      if (grupoIds.length > 0) {
+
+        const {
+          data: gruposData,
+          error: gruposError,
+        } = await supabase
+          .from(
+            'manutencao_grupos'
+          )
+          .select(`
+            id,
+            nome
+          `)
+          .in(
+            'id',
+            grupoIds
+          )
+          .eq(
+            'ativo',
+            true
+          )
+
+
+        if (gruposError) {
+          throw new Error(
+            `Erro ao carregar grupos de manutenção: ${gruposError.message}`
+          )
+        }
+
+
+        grupos =
+          (
+            gruposData ??
+            []
+          ) as
+            GrupoRow[]
+      }
+    }
+  }
+
+
+  const defeitoMap =
+    new Map(
+      defeitos.map(
+        (defeito) => [
+          defeito.id,
+          defeito,
+        ]
+      )
+    )
+
+
+  const grupoMap =
+    new Map(
+      grupos.map(
+        (grupo) => [
+          grupo.id,
+          grupo,
+        ]
+      )
+    )
+
+
+  const relacoesPorItem =
+    new Map<
+      string,
+      RelacaoDefeitoRow[]
+    >()
+
+
+  for (
+    const relacao
+    of relacoes
+  ) {
+
+    const atuais =
+      relacoesPorItem.get(
+        relacao.item_id
+      ) ??
+      []
+
+    atuais.push(
+      relacao
+    )
+
+    relacoesPorItem.set(
+      relacao.item_id,
+      atuais
+    )
+  }
+
+
+  const categoriasComDefeitos =
+    categoriasFiltradas.map(
+      (categoria) => ({
+
+        ...categoria,
+
+        checklist_items:
+          categoria.checklist_items.map(
+            (item) => {
+
+              const opcoes =
+                (
+                  relacoesPorItem.get(
+                    item.id
+                  ) ??
+                  []
+                )
+                  .map(
+                    (relacao) => {
+
+                      const defeito =
+                        defeitoMap.get(
+                          relacao.defeito_id
+                        )
+
+                      if (!defeito) {
+                        return null
+                      }
+
+
+                      const grupo =
+                        grupoMap.get(
+                          defeito.grupo_id
+                        )
+
+                      if (!grupo) {
+                        return null
+                      }
+
+
+                      return {
+
+                        id:
+                          defeito.id,
+
+                        nome:
+                          defeito.nome,
+
+                        grupo_id:
+                          grupo.id,
+
+                        grupo_nome:
+                          grupo.nome,
+
+                        impeditivo:
+                          defeito.impeditivo,
+
+                        padrao:
+                          relacao.padrao,
+
+                        ordem:
+                          relacao.ordem,
+                      }
+                    }
+                  )
+                  .filter(
+                    (
+                      valor
+                    ): valor is NonNullable<
+                      typeof valor
+                    > =>
+                      valor !==
+                      null
+                  )
+
+
+              const politicaFoto =
+                politicaFotoMap.get(
+                  item.id
+                )
+
+
+              const exigeFotoNaNatureza =
+                naturezaEscolhida ===
+                  'inicial'
+                  ? Boolean(
+                      politicaFoto
+                        ?.exige_inicial
+                    )
+                  : naturezaEscolhida ===
+                      'periodico'
+                    ? Boolean(
+                        politicaFoto
+                          ?.exige_periodico
+                      )
+                    : Boolean(
+                        politicaFoto
+                          ?.exige_operacional
+                      )
+
+
+              return {
+
+                ...item,
+
+                foto_politica: {
+                  exige_na_natureza:
+                    exigeFotoNaNatureza,
+
+                  exige_se_nao_ok:
+                    politicaFoto
+                      ?.exige_se_nao_ok ??
+                    true,
+                },
+
+                defeitos_possiveis:
+                  opcoes,
+              }
+            }
+          ),
+      })
+    )
+
+
+  // ==========================================================
+  // ==========================================================
+  // P5.6-D5-B
+  // CENTRAL DE DOCUMENTOS
+  // ==========================================================
+
+  const {
+    data:
+      documentosCentralData,
+
+    error:
+      documentosCentralError,
+  } =
+    itemIds.length >
+      0
+      ? await supabase.rpc(
+          'carregar_documentos_checklist',
+          {
+            p_veiculo_id:
+              veiculoId,
+
+            p_motorista_id:
+              null,
+
+            p_item_ids:
+              itemIds,
+          }
+        )
+      : {
+          data: [],
+          error: null,
+        }
+
+
+  if (
+    documentosCentralError
+  ) {
+    throw new Error(
+      `Erro ao consultar Central de Documentos: ${documentosCentralError.message}`
+    )
+  }
+
+
+  const documentosCentral =
+    (
+      documentosCentralData ??
+      []
+    ) as unknown as Array<
+      import(
+        '@/types/checklist-documentos'
+      ).DocumentoChecklistCentral
+    >
+
+
+  const documentoCentralMap =
+    new Map(
+      documentosCentral.map(
+        (
+          documento
+        ) => [
+          documento.item_id,
+          documento,
+        ]
+      )
+    )
+
+
+  const categoriasComDocumentos =
+    categoriasComDefeitos.map(
+      (
+        categoria
+      ) => ({
+        ...categoria,
+
+        checklist_items:
+          categoria
+            .checklist_items
+            .map(
+              (
+                item
+              ) => ({
+                ...item,
+
+                documento_central:
+                  documentoCentralMap.get(
+                    item.id
+                  ) ??
+                  null,
+              })
+            ),
+      })
+    )
+  // PENDENCIAS ATIVAS
+  // ==========================================================
+
+  const {
+    data: pendenciasAtivas,
+    error: errPendencias,
+  } = await supabase.rpc(
+    'listar_pendencias_ativas_checklist',
+    {
+      p_veiculo_id:
+        veiculoId,
+    }
+  )
+
+
+  if (errPendencias) {
+    throw new Error(
+      `Erro ao carregar pendências operacionais: ${errPendencias.message}`
+    )
+  }
+
 
   return {
+
     veiculo,
-    template_version_id: template.versao_atual_id,
-    template_nome: template.nome,
-    versao: versao.versao,
-    categorias: categoriasFiltradas,
+
+    perfil: {
+      id:
+        perfil.id,
+
+      codigo:
+        perfil.codigo,
+
+      nome:
+        perfil.nome,
+
+      layout_mobile:
+        perfil.layout_mobile,
+
+      controlador_modulo_id:
+        perfil.controlador_modulo_id,
+
+      intervalo_dias:
+        perfil.intervalo_dias,
+    },
+
+    template_version_id:
+      template.versao_atual_id,
+
+    template_nome:
+      template.nome,
+
+    versao:
+      versao.versao,
+
+    natureza:
+      naturezaEscolhida,
+
+    contexto:
+      contextoEscolhido,
+
+    contextos_disponiveis:
+      opcoesContexto,
+
+    pendencias_ativas:
+      pendenciasAtivas ??
+      [],
+
+    categorias:
+      categoriasComDocumentos,
   }
 }
-
 // ============================================================
 // FINALIZAR CHECKLIST — transação completa
 // ============================================================
@@ -166,6 +1332,249 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Usuário não autenticado.')
 
+  // ==========================================================
+  // CONFIGURACAO OPERACIONAL DO CHECKLIST
+  // ==========================================================
+
+  const {
+    data: veiculoConfiguracao,
+    error: errVeiculoConfiguracao,
+  } = await supabase
+    .from('veiculos')
+    .select(`
+      id,
+      placa,
+      checklist_perfil_id
+    `)
+    .eq(
+      'id',
+      input.veiculo_id
+    )
+    .single()
+
+  if (errVeiculoConfiguracao) {
+    throw new Error(
+      `Erro ao validar configuração do veículo: ${errVeiculoConfiguracao.message}`
+    )
+  }
+
+
+  const perfilId =
+    input.checklist_perfil_id ??
+    veiculoConfiguracao
+      .checklist_perfil_id ??
+    null
+
+
+  const naturezaEfetiva:
+    | 'inicial'
+    | 'periodico'
+    | 'operacional' =
+      input.tipo === 'base'
+        ? 'inicial'
+        : input.tipo === 'saida' ||
+            input.tipo === 'retorno'
+          ? 'operacional'
+          : input.tipo
+
+
+  const usaModeloNovo =
+    input.tipo === 'inicial' ||
+    input.tipo === 'periodico' ||
+    input.tipo === 'operacional'
+
+
+  if (
+    usaModeloNovo &&
+    !perfilId
+  ) {
+    throw new Error(
+      `O veículo ${veiculoConfiguracao.placa} não possui perfil de checklist configurado.`
+    )
+  }
+
+
+  if (
+    usaModeloNovo &&
+    !input.contexto_id
+  ) {
+    throw new Error(
+      'Informe o contexto operacional do checklist.'
+    )
+  }
+
+
+  let perfilCodigoEfetivo:
+    string |
+    null =
+      null
+
+  let intervaloChecklistDias =
+    15
+
+
+  if (perfilId) {
+
+    const {
+      data: perfilConfiguracao,
+      error: errPerfilConfiguracao,
+    } = await supabase
+      .from(
+        'checklist_perfis'
+      )
+      .select(`
+        id,
+        codigo,
+        template_id,
+        intervalo_dias
+      `)
+      .eq(
+        'id',
+        perfilId
+      )
+      .eq(
+        'ativo',
+        true
+      )
+      .single()
+
+
+    if (errPerfilConfiguracao) {
+      throw new Error(
+        `Erro ao validar perfil do checklist: ${errPerfilConfiguracao.message}`
+      )
+    }
+
+
+    perfilCodigoEfetivo =
+      perfilConfiguracao.codigo
+
+    intervaloChecklistDias =
+      perfilConfiguracao
+        .intervalo_dias
+
+
+    if (
+      perfilConfiguracao
+        .template_id
+    ) {
+
+      const {
+        data: versaoConfiguracao,
+        error: errVersaoConfiguracao,
+      } = await supabase
+        .from(
+          'checklist_template_versions'
+        )
+        .select(`
+          id,
+          template_id,
+          publicado
+        `)
+        .eq(
+          'id',
+          input.template_version_id
+        )
+        .single()
+
+
+      if (errVersaoConfiguracao) {
+        throw new Error(
+          `Erro ao validar versão do template: ${errVersaoConfiguracao.message}`
+        )
+      }
+
+
+      if (
+        !versaoConfiguracao
+          .publicado
+      ) {
+        throw new Error(
+          'A versão informada do template não está publicada.'
+        )
+      }
+
+
+      if (
+        versaoConfiguracao
+          .template_id !==
+        perfilConfiguracao
+          .template_id
+      ) {
+        throw new Error(
+          'O template informado não pertence ao perfil configurado para este veículo.'
+        )
+      }
+    }
+  }
+
+
+  const perfilTemMapaAvarias =
+    perfilCodigoEfetivo ===
+      'veiculo_leve_gol' ||
+    perfilCodigoEfetivo ===
+      'veiculo_leve_fiorino'
+
+
+  if (
+    perfilTemMapaAvarias &&
+    !input.avarias_visuais
+  ) {
+    throw new Error(
+      'Confirme o mapa visual de avarias antes de finalizar o checklist.'
+    )
+  }
+
+
+  if (
+    !perfilTemMapaAvarias &&
+    input.avarias_visuais
+  ) {
+    throw new Error(
+      'Mapa visual de avarias não se aplica ao perfil deste veículo.'
+    )
+  }
+
+
+  if (
+    input.avarias_visuais
+  ) {
+    if (
+      !input.avarias_visuais
+        .possui_avarias &&
+      input.avarias_visuais
+        .avarias.length >
+        0
+    ) {
+      throw new Error(
+        'Mapa marcado sem avarias possui registros incompatíveis.'
+      )
+    }
+
+
+    if (
+      input.avarias_visuais
+        .possui_avarias &&
+      input.avarias_visuais
+        .avarias.length ===
+        0
+    ) {
+      throw new Error(
+        'Mapa marcado com avarias exige ao menos um registro.'
+      )
+    }
+  }
+
+  const origemHistorico =
+    naturezaEfetiva ===
+      'periodico'
+      ? 'checklist_periodico'
+      : naturezaEfetiva ===
+          'operacional'
+        ? 'checklist_operacional'
+        : 'checklist_base'
+
+
   // 1. Cria o checklist
   const { data: checklist, error: errChecklist } = await supabase
     .from('checklists')
@@ -173,6 +1582,14 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       veiculo_id: input.veiculo_id,
       motorista_id: input.motorista_id || null,
       template_version_id: input.template_version_id,
+
+      checklist_perfil_id:
+        perfilId,
+
+      contexto_id:
+        input.contexto_id ??
+        null,
+
       tipo: input.tipo as never,
       status: 'concluido' as never,
       km: input.km || null,
@@ -191,8 +1608,870 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   const checklistId = checklist.id
 
   try {
+    // ========================================================
+    // P5.6-D4-B
+    // FOTOS-BASE DO CHECKLIST INICIAL
+    // ========================================================
+
+    const ehChecklistInicialFotosBase =
+      input.tipo === 'inicial' ||
+      input.tipo === 'base'
+
+
+    if (
+      ehChecklistInicialFotosBase
+    ) {
+
+      const {
+        data: veiculoFotoBase,
+        error: errVeiculoFotoBase,
+      } =
+        await supabase
+          .from('veiculos')
+          .select('checklist_perfil_id')
+          .eq('id', input.veiculo_id)
+          .single()
+
+
+      if (errVeiculoFotoBase) {
+
+        throw new Error(
+          `Erro ao validar perfil das fotos-base: ${errVeiculoFotoBase.message}`
+        )
+      }
+
+
+      if (
+        !veiculoFotoBase
+          ?.checklist_perfil_id
+      ) {
+
+        throw new Error(
+          'O veículo não possui perfil de checklist configurado.'
+        )
+      }
+
+
+      if (
+        input.checklist_perfil_id &&
+        input.checklist_perfil_id !==
+          veiculoFotoBase.checklist_perfil_id
+      ) {
+
+        throw new Error(
+          'O perfil informado no checklist não corresponde ao perfil atual do veículo.'
+        )
+      }
+
+
+      const {
+        data: slotsFotoBase,
+        error: errSlotsFotoBase,
+      } =
+        await supabase
+          .from(
+            'checklist_perfil_foto_slots'
+          )
+          .select(
+            `
+            id,
+            codigo,
+            nome,
+            ordem,
+            obrigatoria
+            `
+          )
+          .eq(
+            'perfil_id',
+            veiculoFotoBase
+              .checklist_perfil_id
+          )
+          .eq(
+            'ativo',
+            true
+          )
+          .order(
+            'ordem',
+            {
+              ascending: true,
+            }
+          )
+
+
+      if (errSlotsFotoBase) {
+
+        throw new Error(
+          `Erro ao carregar fotos-base do perfil: ${errSlotsFotoBase.message}`
+        )
+      }
+
+
+      const slotsObrigatorios =
+        (
+          slotsFotoBase ??
+          []
+        ).filter(
+          (slot) =>
+            slot.obrigatoria
+        )
+
+
+      if (
+        slotsObrigatorios.length !==
+          10
+      ) {
+
+        throw new Error(
+          `Configuração inválida do perfil: esperado 10 fotos-base obrigatórias; encontrado ${slotsObrigatorios.length}.`
+        )
+      }
+
+
+      const fotosBase =
+        input.fotos_base ??
+        []
+
+
+      if (
+        fotosBase.length !==
+          10
+      ) {
+
+        throw new Error(
+          `Checklist inicial exige exatamente 10 fotos-base. Recebidas: ${fotosBase.length}.`
+        )
+      }
+
+
+      const fotosPorSlot =
+        new Map(
+          fotosBase.map(
+            (foto) => [
+              foto.slot_id,
+              foto,
+            ]
+          )
+        )
+
+
+      if (
+        fotosPorSlot.size !==
+          fotosBase.length
+      ) {
+
+        throw new Error(
+          'Existem posições de foto-base duplicadas.'
+        )
+      }
+
+
+      const slotsValidos =
+        new Set(
+          (
+            slotsFotoBase ??
+            []
+          ).map(
+            (slot) =>
+              slot.id
+          )
+        )
+
+
+      const fotosInvalidas =
+        fotosBase.filter(
+          (foto) =>
+            !slotsValidos.has(
+              foto.slot_id
+            )
+        )
+
+
+      if (
+        fotosInvalidas.length >
+          0
+      ) {
+
+        throw new Error(
+          'Uma ou mais fotos-base não pertencem ao perfil deste veículo.'
+        )
+      }
+
+
+      const slotsFaltantes =
+        slotsObrigatorios.filter(
+          (slot) =>
+            !fotosPorSlot.has(
+              slot.id
+            )
+        )
+
+
+      if (
+        slotsFaltantes.length >
+          0
+      ) {
+
+        throw new Error(
+          `Checklist-base incompleto. Faltam: ${slotsFaltantes.map((slot) => slot.nome).join(', ')}.`
+        )
+      }
+
+
+      for (
+        const fotoBase
+        of fotosBase
+      ) {
+
+        const {
+          data: fotoSalva,
+          error: errFotoBase,
+        } =
+          await supabase
+            .from('checklist_fotos')
+            .insert({
+              checklist_id:
+                checklistId,
+
+              resposta_id:
+                null,
+
+              storage_path:
+                fotoBase.storage_path,
+
+              nome_original:
+                fotoBase.nome_original,
+
+              tamanho_bytes:
+                fotoBase.tamanho_bytes,
+
+              mime_type:
+                fotoBase.mime_type,
+
+              descricao:
+                'Foto-base do estado inicial do equipamento',
+
+              enviado_por:
+                user.id,
+            })
+            .select('id')
+            .single()
+
+
+        if (
+          errFotoBase ||
+          !fotoSalva
+        ) {
+
+          throw new Error(
+            `Erro ao salvar foto-base: ${errFotoBase?.message ?? 'registro não retornado'}`
+          )
+        }
+
+
+        const {
+          error: errVinculoFotoBase,
+        } =
+          await supabase
+            .from(
+              'checklist_fotos_base'
+            )
+            .insert({
+              checklist_id:
+                checklistId,
+
+              slot_id:
+                fotoBase.slot_id,
+
+              foto_id:
+                fotoSalva.id,
+
+              criado_por:
+                user.id,
+            })
+
+
+        if (errVinculoFotoBase) {
+
+          throw new Error(
+            `Erro ao vincular foto-base: ${errVinculoFotoBase.message}`
+          )
+        }
+      }
+
+
+      const {
+        data: fotosFaltantes,
+        error: errFotosFaltantes,
+      } =
+        await supabase.rpc(
+          'listar_fotos_base_faltantes',
+          {
+            p_checklist_id:
+              checklistId,
+          }
+        )
+
+
+      if (errFotosFaltantes) {
+
+        throw new Error(
+          `Erro na validação final das fotos-base: ${errFotosFaltantes.message}`
+        )
+      }
+
+
+      if (
+        (
+          fotosFaltantes ??
+          []
+        ).length >
+          0
+      ) {
+
+        throw new Error(
+          'Checklist-base não possui todas as fotos obrigatórias.'
+        )
+      }
+    }
+
+
+    // ========================================================
+    // P5.6-D5-C
+    // MAPA VISUAL DE AVARIAS
+    // ========================================================
+
+    if (
+      perfilTemMapaAvarias
+    ) {
+      const mapa =
+        input.avarias_visuais!
+
+
+      const {
+        error:
+          errAvariasVisuais,
+      } =
+        await supabase.rpc(
+          'registrar_avarias_visuais_checklist',
+          {
+            p_checklist_id:
+              checklistId,
+
+            p_possui_avarias:
+              mapa.possui_avarias,
+
+            p_avarias:
+              mapa.avarias,
+          }
+        )
+
+
+      if (
+        errAvariasVisuais
+      ) {
+        throw new Error(
+          `Erro ao registrar mapa visual de avarias: ${errAvariasVisuais.message}`
+        )
+      }
+    }
+
+    /*
+      Carrega o tipo de detalhamento de todos os itens em uma
+      unica consulta.
+
+      Isso evita uma consulta ao banco para cada resposta.
+    */
+
+    const itemIdsInput =
+      [
+        ...new Set(
+          input.respostas.map(
+            (resposta) =>
+              resposta.item_id
+          )
+        ),
+      ]
+
+
+    const {
+      data: itensEstruturaData,
+      error: itensEstruturaError,
+    } =
+      await supabase
+        .from(
+          'checklist_items'
+        )
+        .select(`
+          id,
+          nome,
+          tipo_detalhamento
+        `)
+        .in(
+          'id',
+          itemIdsInput
+        )
+
+
+    if (
+      itensEstruturaError
+    ) {
+      throw new Error(
+        `Erro ao carregar estrutura dos itens: ${itensEstruturaError.message}`
+      )
+    }
+
+
+    const tipoDetalhamentoMap =
+      new Map(
+        (
+          itensEstruturaData ??
+          []
+        ).map(
+          (
+            item
+          ) => [
+            item.id,
+            item.tipo_detalhamento ??
+              'padrao',
+          ]
+        )
+      )
+
+
+    // ========================================================
+    // P5.6-D5-A
+    // VALIDACAO SERVER-SIDE DA POLITICA DE FOTOS
+    // ========================================================
+
+    type PoliticaFotoInputRow = {
+      item_id: string
+      exige_inicial: boolean
+      exige_periodico: boolean
+      exige_operacional: boolean
+      exige_se_nao_ok: boolean
+    }
+
+
+    const {
+      data:
+        politicasFotoInputData,
+
+      error:
+        politicasFotoInputError,
+    } =
+      itemIdsInput.length >
+        0
+        ? await supabase
+            .from(
+              'checklist_item_foto_politicas'
+            )
+            .select(`
+              item_id,
+              exige_inicial,
+              exige_periodico,
+              exige_operacional,
+              exige_se_nao_ok
+            `)
+            .in(
+              'item_id',
+              itemIdsInput
+            )
+        : {
+            data: [],
+            error: null,
+          }
+
+
+    if (politicasFotoInputError) {
+
+      throw new Error(
+        `Erro ao validar políticas de foto: ${politicasFotoInputError.message}`
+      )
+    }
+
+
+    const politicaFotoInputMap =
+      new Map<
+        string,
+        PoliticaFotoInputRow
+      >(
+        (
+          politicasFotoInputData ??
+          []
+        ).map(
+          (
+            politica
+          ) => [
+            politica.item_id,
+            politica as
+              PoliticaFotoInputRow,
+          ]
+        )
+      )
+
+
+    const nomeItemMap =
+      new Map(
+        (
+          itensEstruturaData ??
+          []
+        ).map(
+          (
+            item
+          ) => [
+            item.id,
+            item.nome,
+          ]
+        )
+      )
+
+
     // 2. Insere as respostas
     for (const resp of input.respostas) {
+
+      /*
+        Defeitos são validados no servidor.
+
+        O navegador não pode enviar um defeito que não esteja
+        associado ao item do checklist.
+      */
+
+      let defeitoIdsSelecionados =
+        [
+          ...new Set(
+            (
+              resp.defeito_ids ??
+              []
+            ).filter(Boolean)
+          ),
+        ]
+
+
+      const tipoDetalhamento =
+        tipoDetalhamentoMap.get(
+          resp.item_id
+        ) ??
+        'padrao'
+
+
+      // ======================================================
+      // P5.6-D5-A
+      //
+      // FOTO OBRIGATORIA:
+      //
+      // - item estrategico da natureza atual;
+      // - QUALQUER nao conformidade.
+      //
+      // As 10 fotos-base continuam sendo camada separada.
+      // ======================================================
+
+      const politicaFotoItem =
+        politicaFotoInputMap.get(
+          resp.item_id
+        )
+
+
+      const exigeFotoPelaNatureza =
+        naturezaEfetiva ===
+          'inicial'
+          ? Boolean(
+              politicaFotoItem
+                ?.exige_inicial
+            )
+          : naturezaEfetiva ===
+              'periodico'
+            ? Boolean(
+                politicaFotoItem
+                  ?.exige_periodico
+              )
+            : Boolean(
+                politicaFotoItem
+                  ?.exige_operacional
+              )
+
+
+      const exigeFotoPorNaoConformidade =
+        resp.resposta ===
+          'nao_ok'
+
+
+      const exigeFotoResposta =
+        resp.resposta !==
+          null &&
+        (
+          exigeFotoPelaNatureza ||
+          exigeFotoPorNaoConformidade
+        )
+
+
+      if (
+        exigeFotoResposta &&
+        (
+          resp.fotos
+            ?.length ??
+          0
+        ) ===
+          0
+      ) {
+
+        const nomeItem =
+          nomeItemMap.get(
+            resp.item_id
+          ) ??
+          'item do checklist'
+
+
+        throw new Error(
+          `Adicione uma foto obrigatória no item "${nomeItem}".`
+        )
+      }
+
+
+      /*
+        Pneus possuem uma camada adicional:
+
+        resposta
+          -> posicao
+          -> defeito
+
+        Os defeitos gerais da resposta sao derivados dos pneus
+        informados, evitando divergencia entre as duas estruturas.
+      */
+
+      if (
+        resp.resposta ===
+          'nao_ok' &&
+        tipoDetalhamento ===
+          'pneu'
+      ) {
+
+        const pneus =
+          resp.pneus ??
+          []
+
+
+        if (
+          pneus.length ===
+          0
+        ) {
+          throw new Error(
+            'Informe pelo menos um pneu com problema.'
+          )
+        }
+
+
+        for (
+          const [
+            indice,
+            pneu,
+          ] of
+            pneus.entries()
+        ) {
+
+          const defeitosPneu =
+            [
+              ...new Set(
+                (
+                  pneu.defeito_ids ??
+                  []
+                ).filter(Boolean)
+              ),
+            ]
+
+
+          if (
+            defeitosPneu.length ===
+            0
+          ) {
+            throw new Error(
+              `Selecione o problema do pneu ${indice + 1}.`
+            )
+          }
+
+
+          const ehEstepe =
+            pneu.lado ===
+              'estepe'
+
+
+          const posicaoValida =
+            ehEstepe
+              ? (
+                  pneu.eixo ==
+                    null &&
+                  pneu.posicao ===
+                    'estepe'
+                )
+              : (
+                  (
+                    pneu.lado ===
+                      'E' ||
+                    pneu.lado ===
+                      'D'
+                  ) &&
+                  (
+                    pneu.eixo ===
+                      1 ||
+                    pneu.eixo ===
+                      2
+                  ) &&
+                  (
+                    pneu.posicao ===
+                      'interno' ||
+                    pneu.posicao ===
+                      'externo'
+                  )
+                )
+
+
+          if (
+            !posicaoValida
+          ) {
+            throw new Error(
+              `Complete lado, eixo e posição do pneu ${indice + 1}.`
+            )
+          }
+        }
+
+
+        defeitoIdsSelecionados =
+          [
+            ...new Set(
+              pneus.flatMap(
+                (pneu) =>
+                  pneu.defeito_ids ??
+                  []
+              )
+            ),
+          ]
+      }
+
+
+      if (
+        resp.resposta ===
+        'nao_ok'
+      ) {
+
+        const {
+          data: relacoesPermitidas,
+          error: errRelacoes,
+        } = await supabase
+          .from('checklist_item_defeitos')
+          .select('defeito_id')
+          .eq('item_id', resp.item_id)
+          .eq('ativo', true)
+
+
+        if (errRelacoes) {
+          throw new Error(
+            `Erro ao validar defeitos do checklist: ${errRelacoes.message}`
+          )
+        }
+
+
+        const idsPermitidos =
+          new Set(
+            (
+              relacoesPermitidas ??
+              []
+            ).map(
+              (relacao) =>
+                relacao.defeito_id
+            )
+          )
+
+
+        /*
+          Só exigimos defeito estruturado quando aquele item
+          possui matriz configurada.
+
+          Itens destinados a outros fluxos podem continuar
+          utilizando apenas a não conformidade por enquanto.
+        */
+
+        if (
+          idsPermitidos.size >
+            0 &&
+          defeitoIdsSelecionados.length ===
+            0
+        ) {
+
+          throw new Error(
+            'Selecione pelo menos um problema para o item marcado como Não conforme.'
+          )
+        }
+
+
+        const possuiDefeitoInvalido =
+          defeitoIdsSelecionados.some(
+            (defeitoId) =>
+              !idsPermitidos.has(
+                defeitoId
+              )
+          )
+
+
+        if (
+          possuiDefeitoInvalido
+        ) {
+
+          throw new Error(
+            'Foi informado um defeito que não pertence ao item do checklist.'
+          )
+        }
+
+
+        if (
+          defeitoIdsSelecionados.length >
+          0
+        ) {
+
+          const {
+            data: defeitosAtivos,
+            error: errDefeitosAtivos,
+          } = await supabase
+            .from('manutencao_defeitos')
+            .select('id')
+            .in(
+              'id',
+              defeitoIdsSelecionados
+            )
+            .eq('ativo', true)
+
+
+          if (errDefeitosAtivos) {
+            throw new Error(
+              `Erro ao validar catálogo de defeitos: ${errDefeitosAtivos.message}`
+            )
+          }
+
+
+          if (
+            (
+              defeitosAtivos ??
+              []
+            ).length !==
+            defeitoIdsSelecionados.length
+          ) {
+
+            throw new Error(
+              'Um dos defeitos selecionados não está mais ativo no catálogo.'
+            )
+          }
+        }
+
+      } else {
+
+        /*
+          Respostas OK / não tem / não se aplica não podem
+          carregar defeitos residuais do estado da interface.
+        */
+
+        defeitoIdsSelecionados =
+          []
+      }
+
+
       const { data: respostaSalva, error: errResp } = await supabase
         .from('checklist_respostas')
         .insert({
@@ -200,7 +2479,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
           item_id: resp.item_id,
           resposta: resp.resposta as never,
           observacao: resp.observacao || null,
-          gera_ocorrencia: resp.resposta === 'nao_ok',
+          gera_ocorrencia: false,
         })
         .select()
         .single()
@@ -208,6 +2487,139 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       if (errResp) throw new Error(`Erro ao salvar resposta: ${errResp.message}`)
 
       // 3. Salva referências de fotos já enviadas ao Storage
+      /*
+        Persiste relação 1:N:
+
+        resposta
+          -> defeito 1
+          -> defeito 2
+          -> defeito N
+      */
+
+      if (
+        defeitoIdsSelecionados.length >
+        0
+      ) {
+
+        const {
+          error: errDefeitosResposta,
+        } = await supabase
+          .from('checklist_resposta_defeitos')
+          .insert(
+            defeitoIdsSelecionados.map(
+              (
+                defeitoId,
+                indice
+              ) => ({
+                resposta_id:
+                  respostaSalva.id,
+
+                defeito_id:
+                  defeitoId,
+
+                ordem:
+                  indice + 1,
+
+                contexto:
+                  resp
+                    .defeitos_contexto
+                    ?.[defeitoId] ??
+                  {},
+              })
+            )
+          )
+
+
+        if (errDefeitosResposta) {
+          throw new Error(
+            `Erro ao salvar defeitos da resposta: ${errDefeitosResposta.message}`
+          )
+        }
+      }
+
+
+      /*
+        Posicoes de pneus.
+
+        Uma linha e criada para cada:
+        pneu + defeito.
+      */
+
+      if (
+        resp.resposta ===
+          'nao_ok' &&
+        tipoDetalhamento ===
+          'pneu' &&
+        resp.pneus?.length
+      ) {
+
+        const linhasPneus =
+          resp.pneus.flatMap(
+            (
+              pneu,
+              indice
+            ) =>
+              pneu.defeito_ids.map(
+                (
+                  defeitoId
+                ) => ({
+                  resposta_id:
+                    respostaSalva.id,
+
+                  defeito_id:
+                    defeitoId,
+
+                  lado:
+                    pneu.lado,
+
+                  eixo:
+                    pneu.lado ===
+                      'estepe'
+                      ? null
+                      : pneu.eixo,
+
+                  posicao:
+                    pneu.lado ===
+                      'estepe'
+                      ? 'estepe'
+                      : pneu.posicao,
+
+                  ordem:
+                    indice + 1,
+                })
+              )
+          )
+
+
+        if (
+          linhasPneus.length >
+          0
+        ) {
+
+          const {
+            error:
+              errPneus,
+          } =
+            await supabase
+              .from(
+                'checklist_resposta_pneus'
+              )
+              .insert(
+                linhasPneus
+              )
+
+
+          if (
+            errPneus
+          ) {
+            throw new Error(
+              `Erro ao salvar posição dos pneus: ${errPneus.message}`
+            )
+          }
+        }
+      }
+
+
       if (resp.fotos && resp.fotos.length > 0) {
         const fotosPayload = resp.fotos.map((f) => ({
           checklist_id: checklistId,
@@ -257,7 +2669,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
             observacao_nova: resp.observacao || null,
             foto_anterior_path: null,
             foto_nova_path: ultimaFoto,
-            origem: 'checklist_base' as never,
+            origem: origemHistorico as never,
             checklist_id: checklistId,
             quem_alterou: user.id,
           })
@@ -265,93 +2677,190 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
         if (errHistorico) throw new Error(`Erro ao registrar histórico: ${errHistorico.message}`)
       }
 
-      // 6. Cria ocorrência automática se o item não estiver OK
-      if (resp.resposta === 'nao_ok') {
-        const { data: itemInfo } = await supabase
-          .from('checklist_items')
-          .select('item_critico')
-          .eq('id', resp.item_id)
-          .single()
+    }
+    // ========================================================
+    // PERIODICIDADE POR PERFIL
+    //
+    // Inicial e Periódico atualizam a próxima inspeção.
+    //
+    // Operacional:
+    // Entrada P4 / Saída P4 / Retorno / etc.
+    //
+    // NÃO reinicia a periodicidade.
+    // ========================================================
 
-        const { data: ocorrencia, error: errOcorrencia } = await supabase
-          .from('ocorrencias')
-          .insert({
-            veiculo_id: input.veiculo_id,
-            checklist_id: checklistId,
-            item_id: resp.item_id,
-            descricao: resp.observacao || 'Item identificado como não conforme no checklist base.',
-            gravidade: itemInfo?.item_critico ? 'alta' : 'media',
-            responsavel: 'frota' as never,
-            status: 'aberta' as never,
-            status_tratativa: 'nao_conformidade_aberta',
-            bloqueante: true,
-            aberta_por: user.id,
-          })
-          .select()
-          .single()
+    let dataProximaAuditoria:
+      string |
+      null =
+        null
 
-        if (errOcorrencia) throw new Error(`Erro ao criar ocorrência: ${errOcorrencia.message}`)
 
-        // Vincula a ocorrência de volta à resposta e às fotos daquele item.
-        // Sem isso, a ocorrência é aberta corretamente, mas a tela de detalhes
-        // não consegue exibir as fotos tiradas no checklist.
-        await supabase
-          .from('checklist_respostas')
-          .update({ ocorrencia_id: ocorrencia.id })
-          .eq('id', respostaSalva.id)
+    if (
+      naturezaEfetiva ===
+        'inicial' ||
+      naturezaEfetiva ===
+        'periodico'
+    ) {
 
-        await supabase
-          .from('checklist_fotos')
-          .update({ ocorrencia_id: ocorrencia.id })
-          .eq('resposta_id', respostaSalva.id)
+      const referenciaInspecao =
+        new Date(
+          checklist
+            .data_conclusao ??
+          checklist
+            .data_inicio ??
+          new Date()
+            .toISOString()
+        )
 
-        await encaminharOcorrenciaParaManutencao(ocorrencia.id)
-      }
+
+      const proximaInspecao =
+        new Date(
+          referenciaInspecao
+        )
+
+
+      proximaInspecao.setDate(
+        proximaInspecao.getDate() +
+        intervaloChecklistDias
+      )
+
+
+      dataProximaAuditoria =
+        proximaInspecao
+          .toISOString()
+          .split('T')[0]
+
+
     }
 
-    // 7. Calcula a próxima data de auditoria (+15 dias)
-    const proximaAuditoria = new Date()
-    proximaAuditoria.setDate(proximaAuditoria.getDate() + INTERVALO_AUDITORIA_DIAS)
-    const dataProximaAuditoria = proximaAuditoria.toISOString().split('T')[0]
-
-    // 8. Atualiza o veículo: marca checklist base concluído + agenda auditoria
-    const { error: errVeiculo } = await supabase
-      .from('veiculos')
-      .update({
-        checklist_base_concluido: true,
-        data_checklist_base: new Date().toISOString(),
-        data_proxima_auditoria: dataProximaAuditoria,
-        km_atual: input.km || undefined,
-      })
-      .eq('id', input.veiculo_id)
-
-    if (errVeiculo) throw new Error(`Erro ao atualizar veículo: ${errVeiculo.message}`)
-
-    // 9. Cria o agendamento formal da primeira auditoria
-    const { error: errAgendamento } = await supabase
-      .from('auditoria_agendamentos')
-      .insert({
-        veiculo_id: input.veiculo_id,
-        data_agendada: dataProximaAuditoria,
-        status: 'pendente' as never,
-      })
-
-    if (errAgendamento) throw new Error(`Erro ao agendar auditoria: ${errAgendamento.message}`)
+    /*
+     * auditoria_agendamentos deixa de receber novos registros.
+     *
+     * Auditorias antigas permanecem apenas como histórico.
+     *
+     * A agenda futura passa a ser representada por:
+     *
+     * perfil.intervalo_dias
+     * +
+     * veiculo.data_proxima_auditoria
+     */
 
     // 10. Vincula o motorista ao veículo, se informado
     if (input.motorista_id) {
-      await supabase
-        .from('veiculo_motorista_vinculos')
-        .update({ ativo: false, data_fim: new Date().toISOString().split('T')[0] })
-        .eq('veiculo_id', input.veiculo_id)
-        .eq('ativo', true)
 
-      await supabase.from('veiculo_motorista_vinculos').insert({
-        veiculo_id: input.veiculo_id,
-        motorista_id: input.motorista_id,
-        data_inicio: new Date().toISOString().split('T')[0],
-        ativo: true,
-      })
+      const hoje =
+        new Date()
+          .toISOString()
+          .split('T')[0]
+
+
+      const {
+        data: vinculoAtual,
+        error: errVinculoAtual,
+      } =
+        await supabase
+          .from(
+            'veiculo_motorista_vinculos'
+          )
+          .select(
+            'id, motorista_id'
+          )
+          .eq(
+            'veiculo_id',
+            input.veiculo_id
+          )
+          .eq(
+            'ativo',
+            true
+          )
+          .order(
+            'data_inicio',
+            {
+              ascending: false,
+            }
+          )
+          .limit(1)
+          .maybeSingle()
+
+
+      if (errVinculoAtual) {
+
+        throw new Error(
+          `Erro ao consultar motorista atual: ${errVinculoAtual.message}`
+        )
+      }
+
+
+      /*
+       * Só existe fato novo na linha de vida quando
+       * o motorista realmente muda.
+       */
+      if (
+        vinculoAtual?.motorista_id !==
+        input.motorista_id
+      ) {
+
+        const {
+          error: errEncerrarVinculo,
+        } =
+          await supabase
+            .from(
+              'veiculo_motorista_vinculos'
+            )
+            .update({
+              ativo:
+                false,
+
+              data_fim:
+                hoje,
+            })
+            .eq(
+              'veiculo_id',
+              input.veiculo_id
+            )
+            .eq(
+              'ativo',
+              true
+            )
+
+
+        if (errEncerrarVinculo) {
+
+          throw new Error(
+            `Erro ao encerrar vínculo anterior: ${errEncerrarVinculo.message}`
+          )
+        }
+
+
+        const {
+          error: errNovoVinculo,
+        } =
+          await supabase
+            .from(
+              'veiculo_motorista_vinculos'
+            )
+            .insert({
+              veiculo_id:
+                input.veiculo_id,
+
+              motorista_id:
+                input.motorista_id,
+
+              data_inicio:
+                hoje,
+
+              ativo:
+                true,
+            })
+
+
+        if (errNovoVinculo) {
+
+          throw new Error(
+            `Erro ao vincular motorista: ${errNovoVinculo.message}`
+          )
+        }
+      }
     }
 
     revalidatePath('/checklists')
@@ -360,10 +2869,368 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
     revalidatePath('/dashboard')
     revalidatePath('/ocorrencias')
 
-    return { checklistId, dataProximaAuditoria }
+    // ========================================================
+    // P5.6-D5-B
+    // SNAPSHOT DOCUMENTAL
+    // ========================================================
+
+    const {
+      error:
+        errSnapshotDocumental,
+    } =
+      await supabase.rpc(
+        'registrar_snapshot_documental_checklist',
+        {
+          p_checklist_id:
+            checklistId,
+        }
+      )
+
+
+    if (
+      errSnapshotDocumental
+    ) {
+      throw new Error(
+        `Erro ao registrar snapshot documental: ${errSnapshotDocumental.message}`
+      )
+    }
+    // 11. Motor de roteamento: gera uma OS por modulo de destino
+    const {
+      data: ordensGeradas,
+      error: errRoteamento,
+    } = await supabase.rpc(
+      'processar_roteamento_checklist',
+      {
+        p_checklist_id: checklistId,
+      }
+    )
+
+    if (errRoteamento) {
+      throw new Error(
+        `Erro ao rotear não conformidades: ${errRoteamento.message}`
+      )
+    }
+
+
+
+        // ========================================================
+    // P5.6-B
+    // VALIDACAO DE PENDENCIA APARENTEMENTE CORRIGIDA
+    //
+    // IMPORTANTE:
+    //
+    // - nao conclui a OS;
+    // - nao muda status da OS;
+    // - apenas solicita validacao ao setor responsavel.
+    //
+    // O snapshot da pendencia ja foi criado dentro de
+    // processar_roteamento_checklist().
+    // ========================================================
+
+    const validacoesPendencias:
+      Array<{
+        ordem_id: string
+
+        status:
+          | 'solicitada'
+          | 'erro'
+
+        erro?: string
+      }> =
+        []
+
+
+    if (
+      input
+        .pendencias_validacao
+        ?.length
+    ) {
+
+      const {
+        data:
+          snapshotsData,
+
+        error:
+          errSnapshots,
+      } =
+        await supabase
+          .from(
+            'checklist_pendencias_herdadas'
+          )
+          .select(`
+            id,
+            ordem_id,
+            item_id,
+            defeito_id,
+            contexto_chave
+          `)
+          .eq(
+            'checklist_id',
+            checklistId
+          )
+          .is(
+            'resposta_id',
+            null
+          )
+
+
+      if (errSnapshots) {
+
+        for (
+          const solicitacao
+          of input
+            .pendencias_validacao
+        ) {
+
+          validacoesPendencias.push({
+
+            ordem_id:
+              solicitacao
+                .ordem_id,
+
+            status:
+              'erro',
+
+            erro:
+              errSnapshots
+                .message,
+          })
+        }
+      }
+      else {
+
+        const snapshots =
+          snapshotsData ??
+          []
+
+
+        for (
+          const solicitacao
+          of input
+            .pendencias_validacao
+        ) {
+
+          const contextoEsperado =
+            JSON.stringify(
+              solicitacao
+                .contexto_chave ??
+              {}
+            )
+
+
+          const snapshot =
+            snapshots.find(
+              (
+                item
+              ) =>
+
+                item.ordem_id ===
+                  solicitacao
+                    .ordem_id &&
+
+                item.item_id ===
+                  solicitacao
+                    .item_id &&
+
+                item.defeito_id ===
+                  solicitacao
+                    .defeito_id &&
+
+                JSON.stringify(
+                  item.contexto_chave ??
+                  {}
+                ) ===
+                  contextoEsperado
+            )
+
+
+          if (!snapshot) {
+
+            validacoesPendencias.push({
+
+              ordem_id:
+                solicitacao
+                  .ordem_id,
+
+              status:
+                'erro',
+
+              erro:
+                'Snapshot da pendência não localizado.',
+            })
+
+            continue
+          }
+
+
+          const {
+            error:
+              errValidacao,
+          } =
+            await supabase.rpc(
+              'solicitar_validacao_pendencia_checklist',
+              {
+
+                p_pendencia_id:
+                  snapshot.id,
+
+                p_observacao:
+                  solicitacao
+                    .observacao ??
+                  null,
+              }
+            )
+
+
+          if (errValidacao) {
+
+            validacoesPendencias.push({
+
+              ordem_id:
+                solicitacao
+                  .ordem_id,
+
+              status:
+                'erro',
+
+              erro:
+                errValidacao
+                  .message,
+            })
+
+            continue
+          }
+
+
+          validacoesPendencias.push({
+
+            ordem_id:
+              solicitacao
+                .ordem_id,
+
+            status:
+              'solicitada',
+          })
+        }
+      }
+    }
+
+// 12. Email acompanha a OS, mas falha de SMTP nao invalida o checklist
+    const notificacoes = await notificarOrdensCriadasDoChecklist(
+      ordensGeradas ?? []
+    )
+
+    // ========================================================
+    // P5.6-D4-C
+    // MARCO INICIAL DAS ROTINAS
+    //
+    // Executado somente quando todo o fluxo critico anterior
+    // do checklist ja terminou.
+    //
+    // A RPC faz atomicamente:
+    //
+    // - sincronizacao das rotinas do perfil;
+    // - primeiro marco de data;
+    // - primeiro marco de KM;
+    // - historico de KM;
+    // - recalculo dos proximos vencimentos;
+    // - checklist_base_concluido;
+    // - data_checklist_base;
+    // - data_proxima_auditoria.
+    // ========================================================
+
+    if (
+      naturezaEfetiva ===
+        'inicial'
+    ) {
+
+      const {
+        error:
+          errMarcoRotinas,
+      } =
+        await supabase.rpc(
+          'estabelecer_base_rotinas_checklist',
+          {
+            p_checklist_id:
+              checklistId,
+          }
+        )
+
+
+      if (errMarcoRotinas) {
+
+        throw new Error(
+          `Erro ao estabelecer marco inicial das rotinas: ${errMarcoRotinas.message}`
+        )
+      }
+
+
+      revalidatePath(
+        '/frota/rotina'
+      )
+
+      revalidatePath(
+        '/manutencao-carretas/rotina'
+      )
+
+      revalidatePath(
+        '/abastecimento/rotina'
+      )
+
+      revalidatePath(
+        '/registro-vida'
+      )
+    }
+    else {
+      const {
+        error:
+          errMarcoContinuo,
+      } =
+        await supabase.rpc(
+          'registrar_marco_checklist_continuo',
+          {
+            p_checklist_id:
+              checklistId,
+          }
+        )
+
+      if (errMarcoContinuo) {
+        throw new Error(
+          `Erro ao registrar KM e agenda do checklist: ${errMarcoContinuo.message}`
+        )
+      }
+    }
+
+    return {
+      checklistId,
+      dataProximaAuditoria,
+      ordensGeradas: ordensGeradas ?? [],
+
+      validacoesPendencias,
+
+      notificacoes,
+    }
   } catch (err) {
-    // Rollback manual: remove o checklist criado se algo falhar no meio do processo
-    await supabase.from('checklists').delete().eq('id', checklistId)
+    const { error: erroRollback } =
+      await supabase.rpc(
+        'remover_checklist_rollback',
+        {
+          p_checklist_id:
+            checklistId,
+        }
+      )
+
+    if (erroRollback) {
+      const mensagemOriginal =
+        err instanceof Error
+          ? err.message
+          : String(err)
+
+      throw new Error(
+        `${mensagemOriginal} Falha no rollback do checklist: ${erroRollback.message}`
+      )
+    }
+
     throw err
   }
 }
@@ -422,7 +3289,91 @@ export async function buscarChecklistCompleto(checklistId: string) {
 
   if (errRespostas) throw new Error(errRespostas.message)
 
-  return { checklist, respostas: respostas ?? [] }
+    const {
+    data:
+      documentosSnapshot,
+
+    error:
+      errDocumentosSnapshot,
+  } =
+    await supabase
+      .from(
+        'checklist_documentos_snapshot'
+      )
+      .select(`
+        id,
+        checklist_id,
+        item_id,
+        item_nome,
+        entidade_origem,
+        entidade_id,
+        status_resumo,
+        regular,
+        quantidade_documentos,
+        estado,
+        capturado_em
+      `)
+      .eq(
+        'checklist_id',
+        checklistId
+      )
+      .order(
+        'capturado_em',
+        {
+          ascending:
+            true,
+        }
+      )
+
+
+  if (
+    errDocumentosSnapshot
+  ) {
+    throw new Error(
+      errDocumentosSnapshot.message
+    )
+  }
+
+
+  const {
+    data:
+      avariasVisuais,
+
+    error:
+      errAvariasVisuais,
+  } =
+    await supabase.rpc(
+      'carregar_avarias_visuais_checklist',
+      {
+        p_checklist_id:
+          checklistId,
+      }
+    )
+
+
+  if (
+    errAvariasVisuais
+  ) {
+    throw new Error(
+      errAvariasVisuais.message
+    )
+  }
+
+  return {
+    checklist,
+
+    respostas:
+      respostas ??
+      [],
+
+    documentos_snapshot:
+      documentosSnapshot ??
+      [],
+
+    avarias_visuais:
+      avariasVisuais ??
+      null,
+  }
 }
 
 // ============================================================

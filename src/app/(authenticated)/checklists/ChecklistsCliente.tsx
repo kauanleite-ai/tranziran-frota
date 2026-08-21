@@ -1,170 +1,837 @@
 'use client'
 
-import { useRouter } from 'next/navigation'
-import { Plus, ClipboardCheck, AlertTriangle, Truck, Eye } from 'lucide-react'
-import { Button } from '@/components/ui/Button'
-import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader } from '@/components/ui/Card'
-import { Table } from '@/components/ui/Table'
-import { TIPO_VEICULO_LABEL, TIPO_CHECKLIST_LABEL } from '@/lib/constants'
-import { formatarDataHora } from '@/utils'
+import {
+  useMemo,
+  useState,
+} from 'react'
+
+import {
+  useRouter,
+} from 'next/navigation'
+
+import {
+  ClipboardCheck,
+  Eye,
+  Plus,
+  Truck,
+} from 'lucide-react'
+
+import {
+  AlertStrip,
+} from '@/components/system/ui/AlertStrip'
+
+import {
+  Button,
+} from '@/components/system/ui/Button'
+
+import {
+  DataTable,
+  type Column,
+} from '@/components/system/ui/DataTable'
+
+import {
+  EmptyState,
+} from '@/components/system/ui/EmptyState'
+
+import {
+  FilterBar,
+} from '@/components/system/layout/FilterBar'
+
+import {
+  Pagination,
+} from '@/components/system/ui/Pagination'
+
+import {
+  RowAction,
+} from '@/components/system/ui/RowAction'
+
+import {
+  StatusDot,
+  type StatusTone,
+} from '@/components/system/ui/StatusDot'
+
+import {
+  TIPO_CHECKLIST_LABEL,
+  TIPO_VEICULO_LABEL,
+} from '@/lib/constants'
+
+import {
+  formatarDataHora,
+} from '@/utils'
+
 
 type Checklist = {
-  id: string; tipo: string; status: string; km: number | null
-  data_inicio: string; data_conclusao: string | null
-  veiculos: { id: string; placa: string; codigo_frota: string | null; tipo: string } | null
-  motoristas: { id: string; nome: string; matricula: string } | null
+  id: string
+  tipo: string
+  status: string
+  km: number | null
+  data_inicio: string
+  data_conclusao: string | null
+
+  veiculos:
+    {
+      id: string
+      placa: string
+      codigo_frota: string | null
+      tipo: string
+    } |
+    null
+
+  motoristas:
+    {
+      id: string
+      nome: string
+      matricula: string
+    } |
+    null
 }
 
-type VeiculoPendente = { id: string; placa: string; codigo_frota: string | null; tipo: string; status: string }
+
+type VeiculoPendente = {
+  id: string
+  placa: string
+  codigo_frota: string | null
+  tipo: string
+  status: string
+}
+
 
 interface Props {
   checklistsIniciais: Checklist[]
   veiculosPendentes: VeiculoPendente[]
 }
 
-const tipoBadge: Record<string, 'purple' | 'blue' | 'green'> = {
-  base: 'purple',
-  saida: 'blue',
-  retorno: 'green',
+
+const PAGE_SIZE =
+  18
+
+
+function toneChecklist(
+  status: string
+):
+StatusTone {
+
+  if (
+    status ===
+    'concluido'
+  ) {
+
+    return 'ok'
+  }
+
+
+  if (
+    status ===
+    'cancelado'
+  ) {
+
+    return 'idle'
+  }
+
+
+  return 'warn'
 }
 
-export function ChecklistsCliente({ checklistsIniciais, veiculosPendentes }: Props) {
-  const router = useRouter()
+
+function labelChecklist(
+  status: string
+) {
+
+  if (
+    status ===
+    'concluido'
+  ) {
+    return 'Concluído'
+  }
+
+
+  if (
+    status ===
+    'cancelado'
+  ) {
+    return 'Cancelado'
+  }
+
+
+  return 'Em andamento'
+}
+
+
+export function ChecklistsCliente({
+  checklistsIniciais,
+  veiculosPendentes,
+}: Props) {
+
+  const router =
+    useRouter()
+
+
+  const [
+    busca,
+    setBusca,
+  ] =
+    useState('')
+
+
+  const [
+    filtroTipo,
+    setFiltroTipo,
+  ] =
+    useState('')
+
+
+  const [
+    page,
+    setPage,
+  ] =
+    useState(1)
+
+
+  const [
+    mostrarPendentes,
+    setMostrarPendentes,
+  ] =
+    useState(false)
+
+
+  const filtrados =
+    useMemo(
+      () => {
+
+        const termo =
+          busca
+            .trim()
+            .toLocaleLowerCase(
+              'pt-BR'
+            )
+
+
+        return checklistsIniciais
+          .filter(
+            (
+              checklist
+            ) => {
+
+              const matchBusca =
+                !termo ||
+                (
+                  checklist.veiculos
+                    ?.placa ??
+                  ''
+                )
+                  .toLocaleLowerCase(
+                    'pt-BR'
+                  )
+                  .includes(
+                    termo
+                  ) ||
+                (
+                  checklist.motoristas
+                    ?.nome ??
+                  ''
+                )
+                  .toLocaleLowerCase(
+                    'pt-BR'
+                  )
+                  .includes(
+                    termo
+                  )
+
+
+              const matchTipo =
+                !filtroTipo ||
+                checklist.tipo ===
+                  filtroTipo
+
+
+              return (
+                matchBusca &&
+                matchTipo
+              )
+            }
+          )
+      },
+      [
+        busca,
+        checklistsIniciais,
+        filtroTipo,
+      ]
+    )
+
+
+  const pagina =
+    useMemo(
+      () => {
+
+        const inicio =
+          (
+            page -
+            1
+          ) *
+          PAGE_SIZE
+
+
+        return filtrados.slice(
+          inicio,
+          inicio +
+            PAGE_SIZE
+        )
+      },
+      [
+        filtrados,
+        page,
+      ]
+    )
+
+
+  const columns:
+    Column<Checklist>[] =
+    [
+
+      {
+        key:
+          'veiculo',
+
+        header:
+          'Veículo',
+
+        width:
+          'w-[150px]',
+
+        render:
+          (
+            checklist
+          ) => (
+
+            <div>
+
+              <p
+                className="
+                  tabular
+                  font-semibold
+                  text-ink
+                "
+              >
+                {
+                  checklist
+                    .veiculos
+                    ?.placa ??
+                  '—'
+                }
+              </p>
+
+
+              {
+                checklist
+                  .veiculos
+                  ?.codigo_frota &&
+                (
+                  <p
+                    className="
+                      tabular
+                      text-[10px]
+                      text-ink-faint
+                    "
+                  >
+                    Frota{' '}
+                    {
+                      checklist
+                        .veiculos
+                        .codigo_frota
+                    }
+                  </p>
+                )
+              }
+
+            </div>
+          ),
+      },
+
+
+      {
+        key:
+          'tipo',
+
+        header:
+          'Tipo',
+
+        width:
+          'w-[130px]',
+
+        render:
+          (
+            checklist
+          ) => (
+
+            <span className="text-ink-secondary">
+              {
+                TIPO_CHECKLIST_LABEL[
+                  checklist.tipo as
+                    keyof typeof TIPO_CHECKLIST_LABEL
+                ] ??
+                checklist.tipo
+              }
+            </span>
+          ),
+      },
+
+
+      {
+        key:
+          'motorista',
+
+        header:
+          'Motorista',
+
+        width:
+          'min-w-[200px]',
+
+        render:
+          (
+            checklist
+          ) => (
+
+            <span className="text-ink-secondary">
+              {
+                checklist
+                  .motoristas
+                  ?.nome ??
+                '—'
+              }
+            </span>
+          ),
+      },
+
+
+      {
+        key:
+          'km',
+
+        header:
+          'KM',
+
+        width:
+          'w-[120px]',
+
+        align:
+          'right',
+
+        render:
+          (
+            checklist
+          ) => (
+
+            <span className="tabular">
+              {
+                checklist.km
+                  ? checklist.km
+                      .toLocaleString(
+                        'pt-BR'
+                      )
+                  : '—'
+              }
+            </span>
+          ),
+      },
+
+
+      {
+        key:
+          'status',
+
+        header:
+          'Status',
+
+        width:
+          'w-[145px]',
+
+        render:
+          (
+            checklist
+          ) => (
+
+            <StatusDot
+              tone={
+                toneChecklist(
+                  checklist.status
+                )
+              }
+            >
+              {
+                labelChecklist(
+                  checklist.status
+                )
+              }
+            </StatusDot>
+          ),
+      },
+
+
+      {
+        key:
+          'data',
+
+        header:
+          'Data',
+
+        width:
+          'w-[175px]',
+
+        render:
+          (
+            checklist
+          ) => (
+
+            <span
+              className="
+                tabular
+                text-ink-muted
+              "
+            >
+              {
+                formatarDataHora(
+                  checklist
+                    .data_conclusao ??
+                  checklist
+                    .data_inicio
+                )
+              }
+            </span>
+          ),
+      },
+    ]
+
 
   return (
-    <div className="flex-1 p-6 space-y-5">
-      {/* Veículos pendentes de checklist base */}
-      {veiculosPendentes.length > 0 && (
-        <Card className="border-orange-200 bg-orange-50/40">
-          <CardHeader
-            title="Veículos sem checklist base"
-            description="Esses veículos ainda não possuem o registro inicial obrigatório"
-          />
-          <div className="space-y-2">
-            {veiculosPendentes.map((v) => (
-              <div
-                key={v.id}
-                className="flex items-center justify-between p-3 bg-white rounded-lg border border-orange-100"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 bg-orange-100 rounded-lg flex items-center justify-center shrink-0">
-                    <Truck className="w-4 h-4 text-orange-600" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-slate-900 text-sm font-mono">{v.placa}</p>
-                    <p className="text-xs text-slate-500">
-                      {TIPO_VEICULO_LABEL[v.tipo as keyof typeof TIPO_VEICULO_LABEL]}
-                      {v.codigo_frota && ` · #${v.codigo_frota}`}
-                    </p>
-                  </div>
-                </div>
-                <Button size="sm" onClick={() => router.push(`/checklists/novo?veiculo=${v.id}`)}>
-                  <Plus className="w-3.5 h-3.5" />
-                  Iniciar checklist base
-                </Button>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+    <div
+      className="
+        flex min-h-0 flex-1
+        flex-col bg-white
+      "
+    >
 
-      {/* Ação geral */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">
-          Histórico de checklists realizados na frota
+      {
+        veiculosPendentes
+          .length > 0 &&
+        (
+          <AlertStrip
+            tone="warn"
+            message={`${veiculosPendentes.length} veículo(s) ainda não possuem checklist base.`}
+            actionLabel={
+              mostrarPendentes
+                ? 'Ocultar'
+                : 'Ver pendentes'
+            }
+            onAction={() =>
+              setMostrarPendentes(
+                (
+                  atual
+                ) =>
+                  !atual
+              )
+            }
+          />
+        )
+      }
+
+
+      {
+        mostrarPendentes &&
+        veiculosPendentes
+          .length > 0 &&
+        (
+          <div
+            className="
+              border-b border-line
+              bg-state-warn-bg
+              px-6 py-3
+            "
+          >
+
+            <div
+              className="
+                grid gap-2
+                md:grid-cols-2
+                xl:grid-cols-3
+              "
+            >
+
+              {
+                veiculosPendentes
+                  .slice(
+                    0,
+                    18
+                  )
+                  .map(
+                    (
+                      veiculo
+                    ) => (
+
+                      <div
+                        key={
+                          veiculo.id
+                        }
+                        className="
+                          flex items-center
+                          gap-3
+                          rounded-[7px]
+                          border
+                          border-state-warn/15
+                          bg-white
+                          px-3 py-2.5
+                        "
+                      >
+
+                        <Truck
+                          className="
+                            h-4 w-4
+                            shrink-0
+                            text-state-warn
+                          "
+                        />
+
+
+                        <div
+                          className="
+                            min-w-0
+                            flex-1
+                          "
+                        >
+
+                          <p
+                            className="
+                              tabular
+                              font-semibold
+                              text-ink
+                            "
+                          >
+                            {
+                              veiculo
+                                .placa
+                            }
+                          </p>
+
+
+                          <p
+                            className="
+                              truncate
+                              text-[10px]
+                              text-ink-muted
+                            "
+                          >
+                            {
+                              TIPO_VEICULO_LABEL[
+                                veiculo.tipo as
+                                  keyof typeof TIPO_VEICULO_LABEL
+                              ] ??
+                              veiculo.tipo
+                            }
+                          </p>
+
+                        </div>
+
+
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            router.push(
+                              `/checklists/novo?veiculo=${veiculo.id}`
+                            )
+                          }
+                        >
+                          Iniciar
+                        </Button>
+
+                      </div>
+                    )
+                  )
+              }
+
+            </div>
+
+          </div>
+        )
+      }
+
+
+      <div
+        className="
+          flex items-center
+          border-b border-line
+          px-6 py-2.5
+        "
+      >
+
+        <p
+          className="
+            text-xs
+            text-ink-muted
+          "
+        >
+          Histórico operacional de inspeções
         </p>
-        <Button onClick={() => router.push('/checklists/novo')}>
-          <Plus className="w-4 h-4" />
+
+
+        <Button
+          variant="primary"
+          size="sm"
+          icon={
+            <Plus className="h-3.5 w-3.5" />
+          }
+          onClick={() =>
+            router.push(
+              '/checklists/novo'
+            )
+          }
+          className="ml-auto"
+        >
           Novo checklist
         </Button>
+
       </div>
 
-      {/* Tabela de histórico */}
-      <Card padding="none">
-        <Table
-          data={checklistsIniciais}
-          rowKey={(c) => c.id}
-          emptyIcon={ClipboardCheck}
-          emptyTitle="Nenhum checklist realizado ainda"
-          emptyDescription="Inicie o checklist base de um veículo para começar"
-          onRowClick={(c) => router.push(`/checklists/${c.id}`)}
-          columns={[
-            {
-              key: 'veiculo',
-              label: 'Veículo',
-              render: (c) => (
-                <div>
-                  <p className="font-semibold text-slate-900 font-mono">{c.veiculos?.placa ?? '—'}</p>
-                  {c.veiculos?.codigo_frota && (
-                    <p className="text-xs text-slate-400">#{c.veiculos.codigo_frota}</p>
-                  )}
-                </div>
-              ),
-            },
-            {
-              key: 'tipo',
-              label: 'Tipo',
-              render: (c) => (
-                <Badge variant={tipoBadge[c.tipo] ?? 'gray'}>
-                  {TIPO_CHECKLIST_LABEL[c.tipo as keyof typeof TIPO_CHECKLIST_LABEL] ?? c.tipo}
-                </Badge>
-              ),
-            },
-            {
-              key: 'motorista',
-              label: 'Motorista',
-              render: (c) => (
-                <span className="text-slate-600 text-sm">{c.motoristas?.nome ?? '—'}</span>
-              ),
-            },
-            {
-              key: 'km',
-              label: 'KM',
-              render: (c) => (
-                <span className="text-slate-500 text-sm">
-                  {c.km ? c.km.toLocaleString('pt-BR') : '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (c) => (
-                <Badge variant={c.status === 'concluido' ? 'green' : c.status === 'cancelado' ? 'red' : 'yellow'}>
-                  {c.status === 'concluido' ? 'Concluído' : c.status === 'cancelado' ? 'Cancelado' : 'Em andamento'}
-                </Badge>
-              ),
-            },
-            {
-              key: 'data',
-              label: 'Data',
-              render: (c) => (
-                <span className="text-slate-500 text-sm">
-                  {formatarDataHora(c.data_conclusao ?? c.data_inicio)}
-                </span>
-              ),
-            },
-            {
-              key: 'ver',
-              label: '',
-              className: 'w-12',
-              render: () => (
-                <Eye className="w-4 h-4 text-slate-300" />
-              ),
-            },
-          ]}
-        />
-      </Card>
 
-      {checklistsIniciais.length === 0 && veiculosPendentes.length === 0 && (
-        <div className="flex items-start gap-3 p-3.5 bg-blue-50 border border-blue-100 rounded-lg">
-          <AlertTriangle className="w-4 h-4 text-blue-500 mt-0.5 shrink-0" />
-          <p className="text-sm text-blue-700">
-            Todos os veículos ativos já possuem checklist base. Cadastre um novo veículo para começar.
-          </p>
-        </div>
-      )}
+      <FilterBar
+        searchValue={
+          busca
+        }
+        onSearchChange={
+          (
+            valor
+          ) => {
+
+            setBusca(
+              valor
+            )
+
+            setPage(
+              1
+            )
+          }
+        }
+        searchPlaceholder="Buscar placa ou motorista..."
+        resultCount={
+          filtrados.length
+        }
+        filters={
+
+          <select
+            value={
+              filtroTipo
+            }
+            onChange={
+              (
+                event
+              ) => {
+
+                setFiltroTipo(
+                  event
+                    .target
+                    .value
+                )
+
+                setPage(
+                  1
+                )
+              }
+            }
+            className="
+              trz-r3-filter-select
+              w-[155px]
+            "
+            aria-label="Tipo"
+          >
+
+            <option value="">
+              Todos os tipos
+            </option>
+
+            <option value="base">
+              Base
+            </option>
+
+            <option value="saida">
+              Saída
+            </option>
+
+            <option value="retorno">
+              Retorno
+            </option>
+
+          </select>
+        }
+      />
+
+
+      <DataTable
+        columns={
+          columns
+        }
+        rows={
+          pagina
+        }
+        rowKey={
+          (
+            checklist
+          ) =>
+            checklist.id
+        }
+        onRowClick={
+          (
+            checklist
+          ) =>
+            router.push(
+              `/checklists/${checklist.id}`
+            )
+        }
+        empty={
+
+          <EmptyState
+            icon={
+              <ClipboardCheck className="h-8 w-8" />
+            }
+            title="Nenhum checklist encontrado"
+            description="Ajuste os filtros ou inicie uma nova inspeção."
+          />
+        }
+        actions={
+          (
+            checklist
+          ) => (
+
+            <RowAction
+              label="Abrir checklist"
+              icon={
+                <Eye className="h-4 w-4" />
+              }
+              onClick={() =>
+                router.push(
+                  `/checklists/${checklist.id}`
+                )
+              }
+            />
+          )
+        }
+        footer={
+
+          <Pagination
+            page={
+              page
+            }
+            pageSize={
+              PAGE_SIZE
+            }
+            total={
+              filtrados.length
+            }
+            onPageChange={
+              setPage
+            }
+          />
+        }
+      />
+
     </div>
   )
 }

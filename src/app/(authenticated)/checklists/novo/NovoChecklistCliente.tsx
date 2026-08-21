@@ -27,6 +27,7 @@ interface Props {
 type EstadoWizard = {
   veiculoId: string
   motoristaId: string
+  perfilCodigo: string
   tipo: 'base' | 'saida' | 'retorno'
   km: number
   templateVersionId: string
@@ -60,6 +61,7 @@ export function NovoChecklistCliente({ veiculos, motoristas, veiculoPreSeleciona
       setWizardData({
         veiculoId: dados.veiculoId,
         motoristaId: dados.motoristaId,
+        perfilCodigo: resultado.perfil.codigo,
         tipo: dados.tipo,
         km: dados.km,
         templateVersionId: resultado.template_version_id,
@@ -95,6 +97,7 @@ export function NovoChecklistCliente({ veiculos, motoristas, veiculoPreSeleciona
       <ChecklistWizard
         veiculoId={wizardData.veiculoId}
         motoristaId={wizardData.motoristaId}
+        perfilCodigo={wizardData.perfilCodigo}
         tipo={wizardData.tipo}
         km={wizardData.km}
         templateVersionId={wizardData.templateVersionId}

@@ -24,14 +24,21 @@ export const STATUS_VEICULO_LABEL = {
   vendido: 'Vendido',
 } as const
 
-// Status operacional do veículo — controla bloqueio/liberação para novos checklists
+// Status operacional do veículo.
+// Status cadastral "Ativo" não significa liberação operacional.
 export const STATUS_OPERACIONAL_LABEL = {
+  aguardando_avaliacao: 'Aguardando avaliação',
   liberado: 'Liberado',
+  checklist_vencido: 'Checklist vencido',
+  bloqueado: 'Bloqueado',
+  em_oficina: 'Em oficina',
+  aguardando_validacao: 'Aguardando validação',
+
+  // Estados legados preservados durante a transição.
   nao_conformidade_aberta: 'Não conformidade aberta',
   encaminhado_manutencao: 'Encaminhado à manutenção',
   aguardando_devolutiva_manutencao: 'Aguardando devolutiva da manutenção',
   aguardando_envio_oficina: 'Aguardando envio para oficina',
-  em_oficina: 'Em oficina',
   resolvido_aguardando_validacao: 'Resolvido — aguardando validação',
 } as const
 
@@ -103,9 +110,14 @@ export const RESPONSAVEL_OCORRENCIA_LABEL = {
 
 // Tipo de checklist
 export const TIPO_CHECKLIST_LABEL = {
-  saida: 'Saída',
-  retorno: 'Retorno',
-  base: 'Base',
+  inicial: 'Inicial',
+  periodico: 'Periódico',
+  operacional: 'Operacional',
+
+  // Tipos históricos. Não serão oferecidos para novos registros.
+  saida: 'Saída (histórico)',
+  retorno: 'Retorno (histórico)',
+  base: 'Base (histórico)',
 } as const
 
 // Tipo de resposta de item de template
@@ -127,7 +139,10 @@ export const APLICA_TIPO_LABEL = {
   aplica_guindaste: 'Guindaste',
 } as const
 
-// Intervalo de auditoria em dias
+// Intervalo padrão do checklist periódico.
+export const INTERVALO_CHECKLIST_PADRAO_DIAS = 15
+
+// Legado: mantido temporariamente apenas para o fluxo histórico de auditorias.
 export const INTERVALO_AUDITORIA_DIAS = 15
 
 // Rotas do sistema

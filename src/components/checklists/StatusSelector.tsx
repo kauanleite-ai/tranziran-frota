@@ -1,63 +1,173 @@
 'use client'
 
-import { cn } from '@/utils'
-import { Check, Ban, AlertCircle, MinusCircle } from 'lucide-react'
+import {
+  AlertTriangle,
+  Ban,
+  CheckCircle2,
+} from 'lucide-react'
 
-export type StatusResposta = 'ok' | 'nao_tem' | 'nao_ok' | 'nao_aplica'
+import {
+  cn,
+} from '@/utils'
+
+
+/*
+  "nao_tem" permanece no tipo apenas para compatibilidade
+  com checklists historicos.
+
+  Novos checklists exibem somente:
+
+  Conforme
+  Não conforme
+  Não se aplica
+*/
+
+export type StatusResposta =
+  | 'ok'
+  | 'nao_tem'
+  | 'nao_ok'
+  | 'nao_aplica'
+
 
 interface StatusSelectorProps {
-  value: StatusResposta | null
-  onChange: (value: StatusResposta) => void
+  value:
+    StatusResposta | null
+
+  onChange:
+    (
+      value:
+        StatusResposta
+    ) => void
 }
 
-const OPCOES: { value: StatusResposta; sigla: string; label: string; icon: typeof Check }[] = [
-  { value: 'ok', sigla: 'X', label: 'OK', icon: Check },
-  { value: 'nao_tem', sigla: 'N', label: 'Não tem', icon: MinusCircle },
-  { value: 'nao_ok', sigla: 'A', label: 'Não OK', icon: AlertCircle },
-  { value: 'nao_aplica', sigla: 'N/A', label: 'N/A', icon: Ban },
+
+const OPCOES = [
+  {
+    value:
+      'ok' as const,
+
+    label:
+      'Conforme',
+
+    icon:
+      CheckCircle2,
+
+    ativo:
+      'border-emerald-600 bg-emerald-600 text-white shadow-sm',
+
+    inativo:
+      'border-slate-200 bg-white text-slate-600 hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700',
+  },
+
+  {
+    value:
+      'nao_ok' as const,
+
+    label:
+      'Não conforme',
+
+    icon:
+      AlertTriangle,
+
+    ativo:
+      'border-red-600 bg-red-600 text-white shadow-sm',
+
+    inativo:
+      'border-slate-200 bg-white text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-red-700',
+  },
+
+  {
+    value:
+      'nao_aplica' as const,
+
+    label:
+      'Não se aplica',
+
+    icon:
+      Ban,
+
+    ativo:
+      'border-slate-500 bg-slate-500 text-white shadow-sm',
+
+    inativo:
+      'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:bg-slate-50',
+  },
 ]
 
-const estilos: Record<StatusResposta, { ativo: string; inativo: string }> = {
-  ok: {
-    ativo: 'bg-green-600 border-green-600 text-white shadow-sm',
-    inativo: 'border-slate-200 text-slate-500 hover:border-green-300 hover:bg-green-50',
-  },
-  nao_tem: {
-    ativo: 'bg-slate-600 border-slate-600 text-white shadow-sm',
-    inativo: 'border-slate-200 text-slate-500 hover:border-slate-400 hover:bg-slate-50',
-  },
-  nao_ok: {
-    ativo: 'bg-red-600 border-red-600 text-white shadow-sm',
-    inativo: 'border-slate-200 text-slate-500 hover:border-red-300 hover:bg-red-50',
-  },
-  nao_aplica: {
-    ativo: 'bg-slate-400 border-slate-400 text-white shadow-sm',
-    inativo: 'border-slate-200 text-slate-500 hover:border-slate-300 hover:bg-slate-50',
-  },
-}
 
-export function StatusSelector({ value, onChange }: StatusSelectorProps) {
+export function StatusSelector({
+  value,
+  onChange,
+}: StatusSelectorProps) {
+
   return (
-    <div className="flex items-center gap-1.5">
-      {OPCOES.map((opt) => {
-        const ativo = value === opt.value
-        const Icon = opt.icon
-        return (
-          <button
-            key={opt.value}
-            type="button"
-            onClick={() => onChange(opt.value)}
-            title={opt.label}
-            className={cn(
-              'flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all',
-              ativo ? estilos[opt.value].ativo : estilos[opt.value].inativo
-            )}
-          >
-            <Icon className="w-3 h-3" />
-            {opt.sigla}
-          </button>
-        )
-      })}
+
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+
+      {OPCOES.map(
+        (
+          opcao
+        ) => {
+
+          const ativo =
+            value ===
+            opcao.value
+
+          const Icon =
+            opcao.icon
+
+
+          return (
+
+            <button
+              key={
+                opcao.value
+              }
+
+              type="button"
+
+              onClick={() =>
+                onChange(
+                  opcao.value
+                )
+              }
+
+              className={cn(
+                `
+                  inline-flex
+                  min-h-9
+                  items-center
+                  justify-center
+                  gap-1.5
+                  whitespace-nowrap
+                  rounded-lg
+                  border
+                  px-3
+                  py-2
+                  text-xs
+                  font-semibold
+                  transition-all
+                `,
+
+                ativo
+                  ? opcao.ativo
+                  : opcao.inativo
+              )}
+            >
+
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+
+              <span>
+                {
+                  opcao.label
+                }
+              </span>
+
+            </button>
+          )
+        }
+      )}
+
     </div>
   )
 }

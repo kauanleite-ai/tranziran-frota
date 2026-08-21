@@ -32,6 +32,12 @@ async function getPerfilUsuario(
 }
 
 export async function proxy(request: NextRequest) {
+  // Assets 3D publicos usados pela tela de login.
+  // Nao devem passar pela autenticacao.
+  if (request.nextUrl.pathname.startsWith('/models/')) {
+    return NextResponse.next()
+  }
+
   let supabaseResponse = NextResponse.next({ request })
   const pathname = request.nextUrl.pathname
 

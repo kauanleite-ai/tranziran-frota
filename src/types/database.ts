@@ -16,18 +16,24 @@ export type Json =
 export type PerfilUsuario = 'admin' | 'frota' | 'motorista' | 'manutencao' | 'gestor' | 'auditor'
 export type StatusVeiculo = 'ativo' | 'inativo' | 'manutencao' | 'vendido'
 export type StatusOperacionalVeiculo =
+  | 'aguardando_avaliacao'
   | 'liberado'
+  | 'checklist_vencido'
+  | 'bloqueado'
+  | 'em_oficina'
+  | 'aguardando_validacao'
+
+  // Legado
   | 'nao_conformidade_aberta'
   | 'encaminhado_manutencao'
   | 'aguardando_devolutiva_manutencao'
   | 'aguardando_envio_oficina'
-  | 'em_oficina'
   | 'resolvido_aguardando_validacao'
 export type TipoVeiculo = 'cavalo' | 'carreta' | 'bau' | 'truck' | 'carro_passeio' | 'guindaste' | 'outro'
 export type StatusMotorista = 'ativo' | 'inativo' | 'ferias' | 'afastado'
 export type TipoRespostaItem = 'status_padrao' | 'texto' | 'numero' | 'booleano' | 'data'
 export type RespostaItem = 'ok' | 'nao_tem' | 'nao_ok' | 'nao_aplica'
-export type TipoChecklist = 'saida' | 'retorno' | 'base'
+export type TipoChecklist = 'inicial' | 'periodico' | 'operacional' | 'saida' | 'retorno' | 'base'
 export type StatusChecklist = 'em_andamento' | 'concluido' | 'cancelado'
 export type StatusAuditoria = 'pendente' | 'em_andamento' | 'concluida' | 'cancelada' | 'vencida'
 export type StatusAgendamento = 'pendente' | 'realizada' | 'vencida' | 'cancelada'
@@ -44,7 +50,7 @@ export type StatusTratativaOcorrencia =
   | 'validada_liberada'
   | 'cancelada'
 export type ResponsavelOcorrencia = 'frota' | 'manutencao' | 'motorista' | 'terceiro'
-export type OrigemEstado = 'checklist_base' | 'auditoria' | 'ocorrencia_resolvida'
+export type OrigemEstado = 'checklist_base' | 'checklist_periodico' | 'checklist_operacional' | 'auditoria' | 'ocorrencia_resolvida'
 
 // ---- HELPERS ----
 type Table<Row, Insert = Partial<Row>, Update = Partial<Row>> = {
@@ -122,6 +128,7 @@ export interface Veiculo {
   checklist_base_concluido: boolean
   data_checklist_base: string | null
   data_proxima_auditoria: string | null
+  checklist_perfil_id: string | null
   status_operacional: StatusOperacionalVeiculo
   bloqueado_checklist: boolean
   ocorrencia_bloqueante_id: string | null
@@ -202,12 +209,76 @@ export interface ChecklistItemRule {
   criado_em: string
 }
 
+export interface ChecklistPerfil {
+  id: string
+  codigo: string
+  nome: string
+  descricao: string | null
+  intervalo_dias: number
+  exige_inicial: boolean
+  permite_operacional: boolean
+  template_id: string | null
+  controlador_modulo_id: string | null
+  layout_mobile:
+    | 'padrao'
+    | 'cavalo'
+    | 'carreta'
+    | 'veiculo_leve'
+    | 'utilitario'
+  ativo: boolean
+  ordem: number
+  criado_em: string
+  atualizado_em: string
+}
+
+export interface ChecklistContexto {
+  id: string
+  codigo: string
+  nome: string
+  descricao: string | null
+  ativo: boolean
+  ordem: number
+  criado_em: string
+  atualizado_em: string
+}
+
+export interface ChecklistPerfilContexto {
+  id: string
+  perfil_id: string
+  contexto_id: string
+  natureza: TipoChecklist
+  padrao: boolean
+  ativo: boolean
+  criado_em: string
+}
+
+export interface ChecklistPendenciaHerdada {
+  id: string
+  checklist_id: string
+  veiculo_id: string
+  resposta_id: string | null
+  item_id: string
+  defeito_id: string
+  ordem_id: string
+  modulo_id: string | null
+  status_ordem: string
+  contexto: Json
+  contexto_chave: Json
+  validacao_solicitada: boolean
+  validacao_solicitada_em: string | null
+  validacao_solicitada_por: string | null
+  observacao_campo: string | null
+  criado_em: string
+}
+
 // ---- CHECKLISTS ----
 export interface Checklist {
   id: string
   veiculo_id: string
   motorista_id: string | null
   template_version_id: string
+  checklist_perfil_id: string | null
+  contexto_id: string | null
   tipo: TipoChecklist
   status: StatusChecklist
   km: number | null

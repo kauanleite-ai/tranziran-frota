@@ -10,15 +10,44 @@ import { ItemLinha, type RespostaEmEdicao } from './ItemLinha'
 import { finalizarChecklist } from '@/lib/actions/checklists'
 import type { RespostaItemInput } from '@/lib/actions/checklists'
 
+import {
+  ChecklistDocumentoCentralCard,
+} from '@/components/checklists/ChecklistDocumentoCentralCard'
+import {
+  ChecklistAvariasVisual,
+} from '@/components/checklists/ChecklistAvariasVisual'
+
+import {
+  criarEstadoAvarias,
+  perfilPossuiMapaAvarias,
+  prepararAvariasPayload,
+  type AvariasVisuaisPayload,
+} from '@/lib/checklist-avarias'
 type Item = {
-  id: string; nome: string; descricao: string | null
-  exige_foto: boolean; exige_obs_se_nao_ok: boolean; item_critico: boolean
+  documento_central?:
+    import(
+      '@/types/checklist-documentos'
+    ).DocumentoChecklistCentral |
+    null
+  id: string
+  nome: string
+  descricao: string | null
+
+  exige_foto: boolean
+  exige_obs_se_nao_ok: boolean
+  item_critico: boolean
+
+  tipo_detalhamento?:
+    'padrao' |
+    'pneu' |
+    'foto_evidencia'
 }
 type Categoria = { id: string; nome: string; descricao: string | null; checklist_items: Item[] }
 
 interface Props {
   veiculoId: string
   motoristaId: string
+  perfilCodigo: string
   tipo: 'base' | 'saida' | 'retorno'
   km: number
   templateVersionId: string
@@ -37,7 +66,7 @@ interface Props {
 }
 
 export function ChecklistWizard({
-  veiculoId, motoristaId, tipo, km, templateVersionId, categorias,
+  veiculoId, motoristaId, perfilCodigo, tipo, km, templateVersionId, categorias,
   veiculoResumo, motoristaResumo, dataHoraInicio, onVoltar,
 }: Props) {
   const router = useRouter()
@@ -46,10 +75,28 @@ export function ChecklistWizard({
   const [finalizando, setFinalizando] = useState(false)
   const [observacoesGerais, setObservacoesGerais] = useState('')
 
+  const [
+    avariasVisuais,
+    setAvariasVisuais,
+  ] =
+    useState(
+      criarEstadoAvarias
+    )
+
+  const usaMapaAvarias =
+    perfilPossuiMapaAvarias(
+      perfilCodigo
+    )
+
   const [respostas, setRespostas] = useState<Map<string, RespostaEmEdicao>>(() => {
     const inicial = new Map<string, RespostaEmEdicao>()
     categorias.forEach((cat) => {
       cat.checklist_items.forEach((item) => {
+        if (
+          item.documento_central
+        ) {
+          return
+        }
         inicial.set(item.id, { resposta: null, observacao: '', fotos: [] })
       })
     })
@@ -72,7 +119,27 @@ export function ChecklistWizard({
   }
 
   const totalItens = categorias.reduce((acc, c) => acc + c.checklist_items.length, 0)
-  const totalRespondidos = Array.from(respostas.values()).filter((r) => r.resposta !== null).length
+  const totalDocumentosAutomaticos =
+    categorias.reduce(
+      (
+        total,
+        categoria
+      ) =>
+        total +
+        categoria
+          .checklist_items
+          .filter(
+            (
+              item
+            ) =>
+              Boolean(
+                item.documento_central
+              )
+          )
+          .length,
+      0
+    )
+  const totalRespondidos = Array.from(respostas.values()).filter((r) => r.resposta !== null).length + totalDocumentosAutomaticos
   const progresso = totalItens > 0 ? Math.round((totalRespondidos / totalItens) * 100) : 0
 
   const categoriaAtual = categorias[passoAtual]
@@ -86,10 +153,26 @@ export function ChecklistWizard({
   const pendenciasCategoriaAtual = useMemo(() => {
     if (!categoriaAtual) return []
     return categoriaAtual.checklist_items.filter((item) => {
+      if (
+        item.documento_central
+      ) {
+        return false
+      }
       const r = respostas.get(item.id)
       if (!r || !r.resposta) return true
       if (item.exige_foto && r.fotos.length === 0) return true
       if (item.exige_obs_se_nao_ok && r.resposta === 'nao_ok' && !r.observacao.trim()) return true
+      if (
+        r.resposta === 'nao_ok' &&
+        r.defeitos_obrigatorios &&
+        (r.defeito_ids?.length ?? 0) === 0
+      ) return true
+
+      if (
+        r.resposta === 'nao_ok' &&
+        r.detalhamento_incompleto
+      ) return true
+
       return false
     })
   }, [categoriaAtual, respostas])
@@ -111,6 +194,11 @@ export function ChecklistWizard({
     const pendencias: string[] = []
     categorias.forEach((cat) => {
       cat.checklist_items.forEach((item) => {
+        if (
+          item.documento_central
+        ) {
+          return
+        }
         const r = respostas.get(item.id)
         if (!r || !r.resposta) pendencias.push(`${item.nome} (sem resposta)`)
         else if (item.exige_foto && r.fotos.length === 0) pendencias.push(`${item.nome} (foto obrigatória)`)
@@ -119,6 +207,45 @@ export function ChecklistWizard({
         }
       })
     })
+    categorias.forEach((cat) => {
+
+      cat.checklist_items.forEach(
+        (item) => {
+
+        if (
+          item.documento_central
+        ) {
+          return
+        }
+          const r =
+            respostas.get(
+              item.id
+            )
+
+          if (
+            r?.resposta === 'nao_ok' &&
+            r.defeitos_obrigatorios &&
+            (r.defeito_ids?.length ?? 0) === 0
+          ) {
+
+            pendencias.push(
+              `${item.nome} (problema não selecionado)`
+            )
+          }
+
+          if (
+            r?.resposta === 'nao_ok' &&
+            r.detalhamento_incompleto
+          ) {
+
+            pendencias.push(
+              `${item.nome} (posição do pneu incompleta)`
+            )
+          }
+        }
+      )
+    })
+
     return pendencias
   }, [categorias, respostas])
 
@@ -128,6 +255,31 @@ export function ChecklistWizard({
       return
     }
 
+    let avariasPayload:
+      AvariasVisuaisPayload |
+      undefined
+
+
+    if (
+      usaMapaAvarias
+    ) {
+      try {
+        avariasPayload =
+          prepararAvariasPayload(
+            avariasVisuais
+          )
+      }
+      catch (erro) {
+        toastError(
+          erro instanceof Error
+            ? erro.message
+            : 'Revise o mapa visual de avarias.'
+        )
+
+        return
+      }
+    }
+
     setFinalizando(true)
     try {
       const respostasPayload: RespostaItemInput[] = Array.from(respostas.entries()).map(([item_id, r]) => ({
@@ -135,6 +287,34 @@ export function ChecklistWizard({
         resposta: r.resposta,
         observacao: r.observacao || undefined,
         fotos: r.fotos.length > 0 ? r.fotos : undefined,
+
+        defeito_ids:
+          r.defeito_ids?.length
+            ? r.defeito_ids
+            : undefined,
+
+        pneus:
+          r.pneus?.length
+            ? r.pneus.map(
+                (pneu) => ({
+                  lado:
+                    pneu.lado,
+
+                  eixo:
+                    pneu.eixo
+                      ? Number(
+                          pneu.eixo
+                        )
+                      : null,
+
+                  posicao:
+                    pneu.posicao,
+
+                  defeito_ids:
+                    pneu.defeito_ids,
+                })
+              )
+            : undefined,
       }))
 
       const resultado = await finalizarChecklist({
@@ -144,6 +324,8 @@ export function ChecklistWizard({
         tipo,
         km,
         observacoes_gerais: observacoesGerais || undefined,
+        avarias_visuais:
+          avariasPayload,
         respostas: respostasPayload,
       })
 
@@ -217,7 +399,7 @@ export function ChecklistWizard({
       <div className="px-6 pt-4 pb-2 flex items-center gap-2 overflow-x-auto">
         {categorias.map((cat, idx) => {
           const itensCategoria = cat.checklist_items
-          const respondidosCategoria = itensCategoria.filter((i) => respostas.get(i.id)?.resposta).length
+          const respondidosCategoria = itensCategoria.filter((i) => i.documento_central || respostas.get(i.id)?.resposta).length
           const completa = respondidosCategoria === itensCategoria.length
           return (
             <button
@@ -249,8 +431,61 @@ export function ChecklistWizard({
                 <p className="text-xs text-slate-400 mt-0.5">{categoriaAtual.descricao}</p>
               )}
             </div>
+            {
+              categoriaAtual
+                .checklist_items
+                .some(
+                  (
+                    item
+                  ) =>
+                    Boolean(
+                      item.documento_central
+                    )
+                ) && (
+                <div className="space-y-2 border-b border-slate-100 bg-slate-50/50 p-4">
+
+                  <p className="text-xs font-semibold text-slate-700">
+                    Verificação automática · Central de Documentos
+                  </p>
+
+                  {
+                    categoriaAtual
+                      .checklist_items
+                      .filter(
+                        (
+                          item
+                        ) =>
+                          Boolean(
+                            item.documento_central
+                          )
+                      )
+                      .map(
+                        (
+                          item
+                        ) => (
+                          <ChecklistDocumentoCentralCard
+                            key={
+                              item.id
+                            }
+                            itemNome={
+                              item.nome
+                            }
+                            itemDescricao={
+                              item.descricao
+                            }
+                            documento={
+                              item.documento_central!
+                            }
+                          />
+                        )
+                      )
+                  }
+
+                </div>
+              )
+            }
             <div className="divide-y divide-slate-50">
-              {categoriaAtual.checklist_items.map((item) => (
+              {categoriaAtual.checklist_items.filter((item) => !item.documento_central).map((item) => (
                 <ItemLinha
                   key={item.id}
                   item={item}
@@ -262,6 +497,22 @@ export function ChecklistWizard({
             </div>
           </Card>
 
+          {
+            ehUltimoPasso &&
+            usaMapaAvarias && (
+              <ChecklistAvariasVisual
+                value={
+                  avariasVisuais
+                }
+                onChange={
+                  setAvariasVisuais
+                }
+                pastaStorage={
+                  `${pastaStorage}/avarias-visuais`
+                }
+              />
+            )
+          }
           {ehUltimoPasso && (
             <Card>
               <p className="text-sm font-medium text-slate-700 mb-2">Observações gerais do checklist</p>

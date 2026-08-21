@@ -1,19 +1,59 @@
-import { createClient } from '@/lib/supabase/server'
-import { redirect } from 'next/navigation'
+import {
+  redirect,
+} from 'next/navigation'
 
-export default async function MobileLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient()
+import {
+  createClient,
+} from '@/lib/supabase/server'
+
+
+export default async function MobileLayout({
+  children,
+}: {
+  children:
+    React.ReactNode
+}) {
+
+  const supabase =
+    await createClient()
+
+
   const {
-    data: { user },
-  } = await supabase.auth.getUser()
+    data: {
+      user,
+    },
+  } =
+    await supabase
+      .auth
+      .getUser()
 
-  if (!user) redirect('/login')
+
+  if (!user) {
+    redirect('/login')
+  }
+
 
   return (
-    <div className="min-h-screen bg-slate-100 text-slate-900">
-      <main className="mx-auto min-h-screen w-full max-w-md bg-slate-50 shadow-sm">
+    <div
+      className="
+        min-h-[100dvh]
+        bg-surface-muted
+        text-ink
+      "
+    >
+
+      <main
+        className="
+          mx-auto
+          min-h-[100dvh]
+          w-full
+          max-w-[480px]
+          bg-surface-muted
+        "
+      >
         {children}
       </main>
+
     </div>
   )
 }

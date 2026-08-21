@@ -1,272 +1,2594 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { AlertTriangle, CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Gauge, Loader2, Truck, UserRound } from 'lucide-react'
-import { finalizarChecklist, type RespostaItemInput } from '@/lib/actions/checklists'
-import { useToast } from '@/components/ui/Toast'
-import { MobileChecklistItem } from './MobileChecklistItem'
-import type { RespostaEmEdicao } from '@/components/checklists/ItemLinha'
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from 'react'
 
+import {
+  useRouter,
+} from 'next/navigation'
+
+import {
+  AlertTriangle,
+  CalendarClock,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Gauge,
+  Loader2,
+  Truck,
+  UserRound,
+} from 'lucide-react'
+
+import {
+  finalizarChecklist,
+  type PendenciaAtivaChecklist,
+  type RespostaItemInput,
+} from '@/lib/actions/checklists'
+
+import {
+  useToast,
+} from '@/components/ui/Toast'
+
+import {
+  MobileChecklistItem,
+} from './MobileChecklistItem'
+
+import {
+  MobileChecklistProfileIntro,
+} from './MobileChecklistProfileIntro'
+
+import type {
+  RespostaEmEdicao,
+} from '@/components/checklists/ItemLinha'
+
+
+import {
+  listarFotosBasePerfil,
+  type FotoBaseSlot,
+} from '@/lib/actions/checklist-base'
+
+import {
+  MobileChecklistBasePhotos,
+} from './MobileChecklistBasePhotos'
+import type {
+  FotoUploadResult,
+} from '@/lib/storage'
+
+import {
+  ChecklistAvariasVisual,
+} from '@/components/checklists/ChecklistAvariasVisual'
+
+import {
+  criarEstadoAvarias,
+  perfilPossuiMapaAvarias,
+  prepararAvariasPayload,
+  type AvariasVisuaisPayload,
+} from '@/lib/checklist-avarias'
 type Item = {
-  id: string
-  nome: string
-  descricao: string | null
-  exige_foto: boolean
-  exige_obs_se_nao_ok: boolean
-  item_critico: boolean
+  documento_central?:
+    import(
+      '@/types/checklist-documentos'
+    ).DocumentoChecklistCentral |
+    null
+
+  id:
+    string
+
+  nome:
+    string
+
+  descricao:
+    string |
+    null
+
+  exige_foto:
+    boolean
+
+  exige_obs_se_nao_ok:
+    boolean
+
+  item_critico:
+    boolean
+
+  foto_politica?: {
+    exige_na_natureza:
+      boolean
+
+    exige_se_nao_ok:
+      boolean
+  }
 }
 
-type Categoria = { id: string; nome: string; descricao: string | null; checklist_items: Item[] }
+
+type Categoria = {
+
+  id:
+    string
+
+  nome:
+    string
+
+  descricao:
+    string |
+    null
+
+  checklist_items:
+    Item[]
+}
+
+
+type NaturezaChecklist =
+  | 'inicial'
+  | 'periodico'
+  | 'operacional'
+
 
 interface Props {
-  veiculoId: string
-  motoristaId: string
-  tipo: 'base' | 'saida' | 'retorno'
-  km: number
-  templateVersionId: string
-  categorias: Categoria[]
-  veiculoResumo: { placa: string; codigo_frota: string | null; tipo: string }
-  motoristaResumo: { nome: string; matricula: string } | null
-  dataHoraInicio: string
-  onVoltar: () => void
+
+  veiculoId:
+    string
+
+  motoristaId:
+    string
+
+  tipo:
+    NaturezaChecklist
+
+  checklistPerfilId:
+    string
+
+  perfilCodigo:
+    string
+
+  perfilNome:
+    string
+
+  layoutMobile:
+    string
+
+  contextoId:
+    string
+
+  contextoNome:
+    string
+
+  km:
+    number
+
+  templateVersionId:
+    string
+
+  categorias:
+    Categoria[]
+
+  pendenciasAtivas:
+    PendenciaAtivaChecklist[]
+
+  veiculoResumo: {
+
+    placa:
+      string
+
+    codigo_frota:
+      string |
+      null
+
+    tipo:
+      string
+  }
+
+  motoristaResumo: {
+
+    nome:
+      string
+
+    matricula:
+      string
+
+  } | null
+
+  dataHoraInicio:
+    string
+
+  onVoltar:
+    () => void
 }
 
+
 export function MobileChecklistWizard({
+
   veiculoId,
   motoristaId,
   tipo,
   km,
   templateVersionId,
+  checklistPerfilId,
+  perfilCodigo,
+  perfilNome,
+  layoutMobile,
+  contextoId,
+  contextoNome,
   categorias,
+  pendenciasAtivas,
   veiculoResumo,
   motoristaResumo,
   dataHoraInicio,
   onVoltar,
+
 }: Props) {
-  const router = useRouter()
-  const { success, error: toastError } = useToast()
-  const [categoriaAtualIndex, setCategoriaAtualIndex] = useState(0)
-  const [finalizando, setFinalizando] = useState(false)
-  const [observacoesGerais, setObservacoesGerais] = useState('')
-  const [sessaoId] = useState(() => Date.now().toString(36))
 
-  const [respostas, setRespostas] = useState<Map<string, RespostaEmEdicao>>(() => {
-    const inicial = new Map<string, RespostaEmEdicao>()
-    categorias.forEach((categoria) => {
-      categoria.checklist_items.forEach((item) => inicial.set(item.id, { resposta: null, observacao: '', fotos: [] }))
-    })
-    return inicial
-  })
+  const router =
+    useRouter()
 
-  const pastaStorage = `${veiculoId}/${tipo}-mobile-${sessaoId}`
-  const categoriaAtual = categorias[categoriaAtualIndex]
-  const totalCategorias = categorias.length
-  const totalItens = categorias.reduce((acc, categoria) => acc + categoria.checklist_items.length, 0)
-  const totalRespondidos = Array.from(respostas.values()).filter((resposta) => resposta.resposta !== null).length
-  const progresso = totalItens ? Math.round((totalRespondidos / totalItens) * 100) : 0
 
-  const dataHoraFormatada = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(dataHoraInicio))
-  const tipoLabel: Record<'base' | 'saida' | 'retorno', string> = { base: 'Checklist base', saida: 'Saída', retorno: 'Retorno' }
+  const {
+    success,
+    error:
+      toastError,
+  } =
+    useToast()
 
-  function atualizarResposta(itemId: string, valor: RespostaEmEdicao) {
-    setRespostas((prev) => new Map(prev).set(itemId, valor))
+
+  const [
+    categoriaAtualIndex,
+    setCategoriaAtualIndex,
+  ] =
+    useState(0)
+
+
+  const [
+    finalizando,
+    setFinalizando,
+  ] =
+    useState(false)
+
+
+  const [
+    observacoesGerais,
+    setObservacoesGerais,
+  ] =
+    useState('')
+
+
+  const [
+    avariasVisuais,
+    setAvariasVisuais,
+  ] =
+    useState(
+      criarEstadoAvarias
+    )
+
+
+  const usaMapaAvarias =
+    perfilPossuiMapaAvarias(
+      perfilCodigo
+    )
+
+
+    /*
+   * P5.6-B
+   *
+   * A marcacao "aparenta corrigida" fica local ate o
+   * checklist ser finalizado.
+   */
+  const [
+    validacoesSelecionadas,
+    setValidacoesSelecionadas,
+  ] =
+    useState<
+      Set<string>
+    >(
+      () =>
+        new Set()
+    )
+
+
+  function chavePendencia(
+    pendencia:
+      PendenciaAtivaChecklist
+  ) {
+
+    return [
+      pendencia.ordem_id,
+      pendencia.item_id,
+      pendencia.defeito_id,
+      JSON.stringify(
+        pendencia.contexto_chave ??
+        {}
+      ),
+    ].join('|')
   }
+
+
+  function alternarValidacaoPendencia(
+    pendencia:
+      PendenciaAtivaChecklist
+  ) {
+
+    const chave =
+      chavePendencia(
+        pendencia
+      )
+
+
+    setValidacoesSelecionadas(
+      (
+        anterior
+      ) => {
+
+        const proximo =
+          new Set(
+            anterior
+          )
+
+
+        if (
+          proximo.has(
+            chave
+          )
+        ) {
+
+          proximo.delete(
+            chave
+          )
+        }
+        else {
+
+          proximo.add(
+            chave
+          )
+        }
+
+
+        return proximo
+      }
+    )
+  }
+
+const [
+    sessaoId,
+  ] =
+    useState(
+      () =>
+        Date.now()
+          .toString(36)
+    )
+
+  // ==========================================================
+  // P5.6-D4-B
+  // REFERENCIA VISUAL DO CHECKLIST INICIAL
+  // ==========================================================
+
+  const [
+    fotosBaseSlots,
+    setFotosBaseSlots,
+  ] =
+    useState<
+      FotoBaseSlot[]
+    >(
+      []
+    )
+
+
+  const [
+    fotosBase,
+    setFotosBase,
+  ] =
+    useState<
+      Record<
+        string,
+        FotoUploadResult[]
+      >
+    >(
+      {}
+    )
+
+
+  const [
+    carregandoFotosBase,
+    setCarregandoFotosBase,
+  ] =
+    useState(
+      tipo === 'inicial'
+    )
+
+
+  const [
+    etapaFotosBaseConcluida,
+    setEtapaFotosBaseConcluida,
+  ] =
+    useState(
+      tipo !== 'inicial'
+    )
+
+
+  useEffect(
+    () => {
+
+      let ativo =
+        true
+
+
+      async function carregarFotosBase() {
+
+        if (
+          tipo !==
+            'inicial'
+        ) {
+
+          if (ativo) {
+
+            setFotosBaseSlots(
+              []
+            )
+
+            setCarregandoFotosBase(
+              false
+            )
+
+            setEtapaFotosBaseConcluida(
+              true
+            )
+          }
+
+          return
+        }
+
+
+        try {
+
+          setCarregandoFotosBase(
+            true
+          )
+
+
+          const slots =
+            await listarFotosBasePerfil(
+              checklistPerfilId
+            )
+
+
+          if (!ativo) {
+            return
+          }
+
+
+          const obrigatorios =
+            slots.filter(
+              (slot) =>
+                slot.obrigatoria
+            )
+
+
+          if (
+            obrigatorios.length !==
+              10
+          ) {
+
+            throw new Error(
+              `O perfil possui ${obrigatorios.length} fotos-base obrigatórias. O esperado é 10.`
+            )
+          }
+
+
+          setFotosBaseSlots(
+            slots
+          )
+
+        }
+        catch (erro) {
+
+          if (!ativo) {
+            return
+          }
+
+
+          toastError(
+            erro instanceof Error
+              ? erro.message
+              : 'Erro ao carregar fotos-base.'
+          )
+
+        }
+        finally {
+
+          if (ativo) {
+
+            setCarregandoFotosBase(
+              false
+            )
+          }
+        }
+      }
+
+
+      void carregarFotosBase()
+
+
+      return () => {
+
+        ativo =
+          false
+      }
+
+    },
+    [
+      tipo,
+      checklistPerfilId,
+      toastError,
+    ]
+  )
+
+
+  function alterarFotoBase(
+    slotId: string,
+    novasFotos: FotoUploadResult[]
+  ) {
+
+    setFotosBase(
+      (atual) => ({
+        ...atual,
+
+        [slotId]:
+          novasFotos,
+      })
+    )
+  }
+
+
+
+  const [
+    respostas,
+    setRespostas,
+  ] =
+    useState<
+      Map<
+        string,
+        RespostaEmEdicao
+      >
+    >(
+      () => {
+
+        const inicial =
+          new Map<
+            string,
+            RespostaEmEdicao
+          >()
+
+
+        categorias.forEach(
+          (
+            categoria
+          ) => {
+
+            categoria
+              .checklist_items
+              .forEach(
+                (
+                  item
+                ) => {
+
+                  if (
+                    item.documento_central
+                  ) {
+                    return
+                  }
+                  inicial.set(
+                    item.id,
+                    {
+                      resposta:
+                        null,
+
+                      observacao:
+                        '',
+
+                      fotos:
+                        [],
+                    }
+                  )
+                }
+              )
+          }
+        )
+
+
+        return inicial
+      }
+    )
+
+
+  const pastaStorage =
+    `${veiculoId}/${tipo}-mobile-${sessaoId}`
+
+
+  const categoriaAtual =
+    categorias[
+      categoriaAtualIndex
+    ]
+
+
+  const totalCategorias =
+    categorias.length
+
+
+  const totalItens =
+    categorias.reduce(
+      (
+        total,
+        categoria
+      ) =>
+        total +
+        categoria
+          .checklist_items
+          .length,
+      0
+    )
+
+
+  const respostasArray =
+    Array.from(
+      respostas.values()
+    )
+
+
+  const totalDocumentosAutomaticos =
+    categorias.reduce(
+      (
+        total,
+        categoria
+      ) =>
+        total +
+        categoria
+          .checklist_items
+          .filter(
+            (
+              item
+            ) =>
+              Boolean(
+                item.documento_central
+              )
+          )
+          .length,
+      0
+    )
+
+  const totalRespondidos =
+    respostasArray.filter(
+      (
+        resposta
+      ) =>
+        resposta.resposta !==
+        null
+    ).length + totalDocumentosAutomaticos
+
+
+  const totalNaoConformes =
+    respostasArray.filter(
+      (
+        resposta
+      ) =>
+        resposta.resposta ===
+        'nao_ok'
+    ).length
+
+
+  const totalOk =
+    respostasArray.filter(
+      (
+        resposta
+      ) =>
+        resposta.resposta ===
+        'ok'
+    ).length
+
+
+  const progresso =
+    totalItens
+      ? Math.round(
+          (
+            totalRespondidos /
+            totalItens
+          ) *
+          100
+        )
+      : 0
+
+
+  const dataHoraFormatada =
+    new Intl.DateTimeFormat(
+      'pt-BR',
+      {
+        dateStyle:
+          'short',
+
+        timeStyle:
+          'short',
+      }
+    ).format(
+      new Date(
+        dataHoraInicio
+      )
+    )
+
+
+  const tipoLabel:
+  Record<
+    NaturezaChecklist,
+    string
+  > = {
+
+    inicial:
+      'Inicial',
+
+    periodico:
+      'Periódica',
+
+    operacional:
+      'Operacional',
+  }
+
+
+  function atualizarResposta(
+    itemId:
+      string,
+    valor:
+      RespostaEmEdicao
+  ) {
+
+    setRespostas(
+      (
+        anterior
+      ) =>
+        new Map(
+          anterior
+        ).set(
+          itemId,
+          valor
+        )
+    )
+  }
+
 
   function marcarCategoriaComoOk() {
-    if (!categoriaAtual) return
-    setRespostas((prev) => {
-      const novo = new Map(prev)
-      categoriaAtual.checklist_items.forEach((item) => {
-        const atual = novo.get(item.id) ?? { resposta: null, observacao: '', fotos: [] }
-        if (!item.exige_foto && !item.item_critico) {
-          novo.set(item.id, { ...atual, resposta: 'ok' })
+
+
+  // ==========================================================
+  // CHECKLIST INICIAL COMECA PELAS 10 FOTOS-BASE
+  // ==========================================================
+
+  if (
+    tipo === 'inicial' &&
+    !etapaFotosBaseConcluida
+  ) {
+
+    return (
+
+      <MobileChecklistBasePhotos
+        veiculoId={
+          veiculoId
         }
-      })
-      return novo
-    })
+
+        placa={
+          veiculoResumo
+            .placa
+        }
+
+        sessaoId={
+          sessaoId
+        }
+
+        slots={
+          fotosBaseSlots
+        }
+
+        fotos={
+          fotosBase
+        }
+
+        carregando={
+          carregandoFotosBase
+        }
+
+        onChange={
+          alterarFotoBase
+        }
+
+        onVoltar={
+          onVoltar
+        }
+
+        onContinuar={() =>
+          setEtapaFotosBaseConcluida(
+            true
+          )
+        }
+      />
+    )
   }
 
-  const pendenciasCategoriaAtual = useMemo(() => {
-    if (!categoriaAtual) return []
-    return categoriaAtual.checklist_items.filter((item) => {
-      const resposta = respostas.get(item.id)
-      if (!resposta?.resposta) return true
-      if ((item.exige_foto || resposta.resposta === 'nao_ok') && resposta.fotos.length === 0) return true
-      if (resposta.resposta === 'nao_ok' && !resposta.observacao.trim()) return true
-      return false
-    })
-  }, [categoriaAtual, respostas])
+if (!categoriaAtual) {
+      return
+    }
 
-  const todasPendencias = useMemo(() => {
-    const pendencias: string[] = []
-    categorias.forEach((categoria) => {
-      categoria.checklist_items.forEach((item) => {
-        const resposta = respostas.get(item.id)
-        if (!resposta?.resposta) pendencias.push(`${categoria.nome}: ${item.nome}`)
-        else if ((item.exige_foto || resposta.resposta === 'nao_ok') && resposta.fotos.length === 0) pendencias.push(`${categoria.nome}: ${item.nome} — foto`)
-        else if (resposta.resposta === 'nao_ok' && !resposta.observacao.trim()) pendencias.push(`${categoria.nome}: ${item.nome} — observação`)
-      })
-    })
-    return pendencias
-  }, [categorias, respostas])
+
+    setRespostas(
+      (
+        anterior
+      ) => {
+
+        const novo =
+          new Map(
+            anterior
+          )
+
+
+        categoriaAtual
+          .checklist_items
+          .forEach(
+            (
+              item
+            ) => {
+
+              if (
+                item.documento_central
+              ) {
+                return
+              }
+              const atual =
+                novo.get(
+                  item.id
+                ) ??
+                {
+                  resposta:
+                    null,
+
+                  observacao:
+                    '',
+
+                  fotos:
+                    [],
+                }
+
+
+              if (
+                !item
+                  .foto_politica
+                  ?.exige_na_natureza &&
+                !item.item_critico
+              ) {
+
+                novo.set(
+                  item.id,
+                  {
+                    ...atual,
+
+                    resposta:
+                      'ok',
+
+                    defeito_ids:
+                      [],
+
+                    defeitos_obrigatorios:
+                      false,
+                  }
+                )
+              }
+            }
+          )
+
+
+        return novo
+      }
+    )
+  }
+
+
+  const pendenciasCategoriaAtual =
+    useMemo(
+      () => {
+
+        if (!categoriaAtual) {
+          return []
+        }
+
+
+        return categoriaAtual
+          .checklist_items
+          .filter(
+            (
+              item
+            ) => {
+
+              if (
+                item.documento_central
+              ) {
+                return false
+              }
+              const resposta =
+                respostas.get(
+                  item.id
+                )
+
+
+              if (
+                !resposta?.resposta
+              ) {
+
+                return true
+              }
+
+
+              if (
+                (
+                    Boolean(
+                      item
+                        .foto_politica
+                        ?.exige_na_natureza
+                    ) ||
+                    resposta.resposta ===
+                      'nao_ok'
+                  ) &&
+                resposta.fotos
+                  .length === 0
+              ) {
+
+                return true
+              }
+
+
+              if (
+                resposta.resposta ===
+                  'nao_ok' &&
+                !resposta
+                  .observacao
+                  .trim()
+              ) {
+
+                return true
+              }
+
+
+              if (
+                resposta.resposta ===
+                  'nao_ok' &&
+                resposta
+                  .defeitos_obrigatorios &&
+                (
+                  resposta
+                    .defeito_ids
+                    ?.length ??
+                  0
+                ) === 0
+              ) {
+
+                return true
+              }
+
+
+              if (
+                resposta.resposta ===
+                  'nao_ok' &&
+                resposta
+                  .detalhamento_incompleto
+              ) {
+
+                return true
+              }
+
+
+              return false
+            }
+          )
+      },
+      [
+        categoriaAtual,
+        respostas,
+      ]
+    )
+
+
+  const todasPendencias =
+    useMemo(
+      () => {
+
+        const pendencias:
+          string[] =
+          []
+
+
+        categorias.forEach(
+          (
+            categoria
+          ) => {
+
+            categoria
+              .checklist_items
+              .forEach(
+                (
+                  item
+                ) => {
+
+            if (
+              item.documento_central
+            ) {
+              return
+            }
+                  const resposta =
+                    respostas.get(
+                      item.id
+                    )
+
+
+                  if (
+                    !resposta?.resposta
+                  ) {
+
+                    pendencias.push(
+                      `${categoria.nome}: ${item.nome}`
+                    )
+
+                    return
+                  }
+
+
+                  if (
+                    (
+                    Boolean(
+                      item
+                        .foto_politica
+                        ?.exige_na_natureza
+                    ) ||
+                    resposta.resposta ===
+                      'nao_ok'
+                  ) &&
+                    resposta.fotos
+                      .length === 0
+                  ) {
+
+                    pendencias.push(
+                      `${categoria.nome}: ${item.nome} — foto`
+                    )
+                  }
+
+
+                  if (
+                    resposta.resposta ===
+                      'nao_ok' &&
+                    !resposta
+                      .observacao
+                      .trim()
+                  ) {
+
+                    pendencias.push(
+                      `${categoria.nome}: ${item.nome} — observação`
+                    )
+                  }
+
+
+                  if (
+                    resposta.resposta ===
+                      'nao_ok' &&
+                    resposta
+                      .defeitos_obrigatorios &&
+                    (
+                      resposta
+                        .defeito_ids
+                        ?.length ??
+                      0
+                    ) === 0
+                  ) {
+
+                    pendencias.push(
+                      `${categoria.nome}: ${item.nome} — problema`
+                    )
+                  }
+
+
+                  if (
+                    resposta.resposta ===
+                      'nao_ok' &&
+                    resposta
+                      .detalhamento_incompleto
+                  ) {
+
+                    pendencias.push(
+                      `${categoria.nome}: ${item.nome} — posição do pneu`
+                    )
+                  }
+                }
+              )
+          }
+        )
+
+
+        return pendencias
+      },
+      [
+        categorias,
+        respostas,
+      ]
+    )
+
 
   function proximaCategoria() {
-    if (pendenciasCategoriaAtual.length > 0) {
-      toastError(`Existem ${pendenciasCategoriaAtual.length} pendência(s) nessa etapa.`)
+
+    if (
+      pendenciasCategoriaAtual
+        .length > 0
+    ) {
+
+      toastError(
+        `Existem ${pendenciasCategoriaAtual.length} pendência(s) nessa etapa.`
+      )
+
       return
     }
-    setCategoriaAtualIndex((idx) => Math.min(idx + 1, totalCategorias - 1))
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+
+
+    setCategoriaAtualIndex(
+      (
+        indice
+      ) =>
+        Math.min(
+          indice + 1,
+          totalCategorias - 1
+        )
+    )
+
+
+    window.scrollTo({
+      top:
+        0,
+
+      behavior:
+        'smooth',
+    })
   }
+
 
   function categoriaAnterior() {
-    if (categoriaAtualIndex === 0) onVoltar()
-    else {
-      setCategoriaAtualIndex((idx) => Math.max(idx - 1, 0))
-      window.scrollTo({ top: 0, behavior: 'smooth' })
-    }
-  }
 
-  async function finalizar() {
-    if (todasPendencias.length > 0) {
-      toastError(`Ainda existem ${todasPendencias.length} pendência(s). Revise antes de enviar.`)
+    if (
+      categoriaAtualIndex ===
+      0
+    ) {
+
+      onVoltar()
+
       return
     }
 
-    setFinalizando(true)
+
+    setCategoriaAtualIndex(
+      (
+        indice
+      ) =>
+        Math.max(
+          indice - 1,
+          0
+        )
+    )
+
+
+    window.scrollTo({
+      top:
+        0,
+
+      behavior:
+        'smooth',
+    })
+  }
+
+
+  async function finalizar() {
+    if (
+      tipo === 'inicial'
+    ) {
+
+      const obrigatorios =
+        fotosBaseSlots.filter(
+          (slot) =>
+            slot.obrigatoria
+        )
+
+
+      const faltantes =
+        obrigatorios.filter(
+          (slot) =>
+            (
+              fotosBase[slot.id] ??
+              []
+            ).length ===
+              0
+        )
+
+
+      if (
+        obrigatorios.length !==
+          10
+      ) {
+
+        toastError(
+          'O perfil não possui as 10 fotos-base configuradas corretamente.'
+        )
+
+        setEtapaFotosBaseConcluida(
+          false
+        )
+
+        return
+      }
+
+
+      if (
+        faltantes.length >
+          0
+      ) {
+
+        toastError(
+          `Checklist inicial exige as 10 fotos-base. Faltam ${faltantes.length}.`
+        )
+
+        setEtapaFotosBaseConcluida(
+          false
+        )
+
+        return
+      }
+    }
+
+
+
+    if (
+      todasPendencias
+        .length > 0
+    ) {
+
+      toastError(
+        `Ainda existem ${todasPendencias.length} pendência(s). Revise antes de enviar.`
+      )
+
+      return
+    }
+
+
+    let avariasPayload:
+      AvariasVisuaisPayload |
+      undefined
+
+
+    if (
+      usaMapaAvarias
+    ) {
+      try {
+        avariasPayload =
+          prepararAvariasPayload(
+            avariasVisuais
+          )
+      }
+      catch (erro) {
+        toastError(
+          erro instanceof Error
+            ? erro.message
+            : 'Revise o mapa visual de avarias.'
+        )
+
+        return
+      }
+    }
+
+    setFinalizando(
+      true
+    )
+
+
     try {
-      const respostasPayload: RespostaItemInput[] = Array.from(respostas.entries()).map(([item_id, resposta]) => ({
-        item_id,
-        resposta: resposta.resposta,
-        observacao: resposta.observacao || undefined,
-        fotos: resposta.fotos.length > 0 ? resposta.fotos : undefined,
-      }))
 
-      const resultado = await finalizarChecklist({
-        veiculo_id: veiculoId,
-        motorista_id: motoristaId || undefined,
-        template_version_id: templateVersionId,
-        tipo,
-        km,
-        observacoes_gerais: observacoesGerais || undefined,
-        respostas: respostasPayload,
-      })
+      const respostasPayload:
+        RespostaItemInput[] =
+        Array.from(
+          respostas.entries()
+        ).map(
+          (
+            [
+              item_id,
+              resposta,
+            ]
+          ) => ({
 
-      success('Checklist enviado e sincronizado com o painel.')
-      router.push(`/mobile/checklists/${resultado.checklistId}`)
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Erro ao finalizar checklist.')
-      setFinalizando(false)
+            item_id,
+
+            resposta:
+              resposta.resposta,
+
+            observacao:
+              resposta.observacao ||
+              undefined,
+
+            fotos:
+              resposta.fotos.length >
+              0
+                ? resposta.fotos
+                : undefined,
+
+            defeito_ids:
+              resposta
+                .defeito_ids
+                ?.length
+                ? resposta
+                    .defeito_ids
+                : undefined,
+
+            pneus:
+              resposta.pneus
+                ?.length
+                ? resposta.pneus.map(
+                    (
+                      pneu
+                    ) => ({
+
+                      lado:
+                        pneu.lado,
+
+                      eixo:
+                        pneu.eixo
+                          ? Number(
+                              pneu.eixo
+                            )
+                          : null,
+
+                      posicao:
+                        pneu.posicao,
+
+                      defeito_ids:
+                        pneu
+                          .defeito_ids,
+                    })
+                  )
+                : undefined,
+          })
+        )
+
+
+      const resultado =
+        await finalizarChecklist({
+
+          veiculo_id:
+            veiculoId,
+
+          motorista_id:
+            motoristaId ||
+            undefined,
+
+          template_version_id:
+            templateVersionId,
+
+          checklist_perfil_id:
+            checklistPerfilId,
+
+          contexto_id:
+            contextoId,
+
+          tipo,
+
+          km,
+
+          observacoes_gerais:
+            observacoesGerais ||
+            undefined,
+
+
+          avarias_visuais:
+            avariasPayload,
+          fotos_base:
+            tipo === 'inicial'
+              ? fotosBaseSlots
+                  .filter(
+                    (slot) =>
+                      slot.obrigatoria
+                  )
+                  .map(
+                    (slot) => {
+
+                      const foto =
+                        (
+                          fotosBase[
+                            slot.id
+                          ] ??
+                          []
+                        )[0]
+
+
+                      if (!foto) {
+
+                        throw new Error(
+                          `Foto-base ausente: ${slot.nome}`
+                        )
+                      }
+
+
+                      return {
+                        slot_id:
+                          slot.id,
+
+                        storage_path:
+                          foto.storage_path,
+
+                        nome_original:
+                          foto.nome_original,
+
+                        tamanho_bytes:
+                          foto.tamanho_bytes,
+
+                        mime_type:
+                          foto.mime_type,
+                      }
+                    }
+                  )
+              : undefined,
+respostas:
+            respostasPayload,
+
+          pendencias_validacao:
+            pendenciasAtivas
+
+              .filter(
+                (
+                  pendencia
+                ) =>
+                  validacoesSelecionadas
+                    .has(
+                      chavePendencia(
+                        pendencia
+                      )
+                    )
+              )
+
+              .map(
+                (
+                  pendencia
+                ) => ({
+
+                  ordem_id:
+                    pendencia
+                      .ordem_id,
+
+                  item_id:
+                    pendencia
+                      .item_id,
+
+                  defeito_id:
+                    pendencia
+                      .defeito_id,
+
+                  contexto_chave:
+                    pendencia
+                      .contexto_chave,
+                })
+              ),
+
+          })
+
+
+      const validacoesComErro =
+        (
+          resultado
+            .validacoesPendencias ??
+          []
+        )
+          .filter(
+            (
+              item
+            ) =>
+              item.status ===
+              'erro'
+          )
+
+
+      if (
+        validacoesComErro
+          .length >
+        0
+      ) {
+
+        toastError(
+          'Checklist salvo. Porém, uma ou mais solicitações de validação não puderam ser registradas.'
+        )
+      }
+      else {
+
+        success(
+          'Checklist enviado e sincronizado com o painel.'
+        )
+      }
+
+
+      router.push(
+        `/mobile/checklists/finalizado/${resultado.checklistId}`
+      )
+    }
+    catch (
+      err
+    ) {
+
+      toastError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao finalizar checklist.'
+      )
+
+
+      setFinalizando(
+        false
+      )
     }
   }
 
-  if (!categoriaAtual) return null
 
-  const ehUltimaCategoria = categoriaAtualIndex === totalCategorias - 1
-  const itensCategoria = categoriaAtual.checklist_items
-  const respondidosCategoria = itensCategoria.filter((item) => respostas.get(item.id)?.resposta).length
+  if (!categoriaAtual) {
+    return null
+  }
+
+
+  const ehUltimaCategoria =
+    categoriaAtualIndex ===
+    totalCategorias - 1
+
+
+  const itensCategoria =
+    categoriaAtual
+      .checklist_items
+
+
+  const respondidosCategoria =
+    itensCategoria.filter(
+      (
+        item
+      ) =>
+        item.documento_central ||
+        respostas.get(
+          item.id
+        )?.resposta
+    ).length
+
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
-      <div className="sticky top-0 z-20 border-b border-slate-200 bg-white px-4 py-3 shadow-sm">
-        <div className="flex items-center justify-between gap-3">
-          <button onClick={categoriaAnterior} className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-slate-600">
-            <ChevronLeft className="h-5 w-5" />
-          </button>
-          <div className="min-w-0 flex-1 text-center">
-            <p className="text-xs font-semibold text-slate-400">Etapa {categoriaAtualIndex + 1} de {totalCategorias}</p>
-            <h1 className="truncate text-base font-bold text-slate-950">{categoriaAtual.nome}</h1>
-          </div>
-          <div className="h-10 w-10" />
-        </div>
-        <div className="mt-3">
-          <div className="mb-1 flex justify-between text-[11px] font-semibold text-slate-500">
-            <span>{totalRespondidos}/{totalItens} itens</span>
-            <span>{progresso}%</span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-blue-600 transition-all" style={{ width: `${progresso}%` }} />
-          </div>
-        </div>
-      </div>
+    <div
+      className="
+        flex min-h-[100dvh]
+        flex-col
+        bg-surface-muted
+      "
+    >
 
-      <div className="space-y-4 p-4 pb-28">
-        <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-400">Dados automáticos</p>
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-2xl bg-slate-50 p-3"><Truck className="mb-1 h-4 w-4 text-blue-600" /><p className="font-bold text-slate-950">{veiculoResumo.placa}</p><p className="text-slate-500">{veiculoResumo.codigo_frota ? `Frota ${veiculoResumo.codigo_frota}` : 'Veículo'}</p></div>
-            <div className="rounded-2xl bg-slate-50 p-3"><Gauge className="mb-1 h-4 w-4 text-blue-600" /><p className="font-bold text-slate-950">{km.toLocaleString('pt-BR')}</p><p className="text-slate-500">KM informado</p></div>
-            <div className="rounded-2xl bg-slate-50 p-3"><UserRound className="mb-1 h-4 w-4 text-blue-600" /><p className="truncate font-bold text-slate-950">{motoristaResumo?.nome ?? 'Não informado'}</p><p className="text-slate-500">{motoristaResumo?.matricula ? `Mat. ${motoristaResumo.matricula}` : 'Motorista'}</p></div>
-            <div className="rounded-2xl bg-slate-50 p-3"><CalendarClock className="mb-1 h-4 w-4 text-blue-600" /><p className="font-bold text-slate-950">{dataHoraFormatada}</p><p className="text-slate-500">{tipoLabel[tipo]}</p></div>
+      <header
+        className="
+          sticky top-0
+          z-30
+          border-b border-line
+          bg-white
+          px-4
+          pb-3
+          pt-[max(10px,env(safe-area-inset-top))]
+        "
+      >
+
+        <div
+          className="
+            flex min-h-11
+            items-center
+            gap-3
+          "
+        >
+
+          <button
+            type="button"
+            aria-label="Voltar"
+            onClick={
+              categoriaAnterior
+            }
+            className="
+              grid h-11 w-11
+              shrink-0
+              place-items-center
+              rounded-[8px]
+              border border-line
+              text-ink-secondary
+              active:bg-surface-muted
+            "
+          >
+
+            <ChevronLeft
+              className="h-5 w-5"
+              strokeWidth={1.75}
+            />
+
+          </button>
+
+
+          <div
+            className="
+              min-w-0
+              flex-1
+            "
+          >
+
+            <div
+              className="
+                flex items-center
+                justify-between
+                gap-3
+              "
+            >
+
+              <p
+                className="
+                  text-[10px]
+                  font-semibold
+                  uppercase
+                  tracking-[0.08em]
+                  text-ink-faint
+                "
+              >
+                Etapa {
+                  categoriaAtualIndex +
+                  1
+                } de {
+                  totalCategorias
+                }
+              </p>
+
+
+              <span
+                className="
+                  tabular
+                  text-[10px]
+                  font-semibold
+                  text-ink-muted
+                "
+              >
+                {progresso}%
+              </span>
+
+            </div>
+
+
+            <h1
+              className="
+                mt-0.5
+                truncate
+                text-sm
+                font-semibold
+                text-ink
+              "
+            >
+              {categoriaAtual.nome}
+            </h1>
+
           </div>
+
+        </div>
+
+
+        <div
+          className="
+            mt-2
+            h-1.5
+            overflow-hidden
+            rounded-full
+            bg-line-soft
+          "
+        >
+
+          <div
+            className="
+              h-full
+              rounded-full
+              bg-navy-700
+              transition-[width]
+              duration-300
+            "
+            style={{
+              width:
+                `${progresso}%`,
+            }}
+          />
+
+        </div>
+
+      </header>
+
+
+      <main
+        className="
+          flex-1
+          space-y-3
+          px-3 py-3
+          pb-28
+        "
+      >
+
+        {/* ================================================
+            P5.6-C - EXPERIENCIA POR PERFIL
+
+            Mesmo motor.
+            Template diferente.
+            Experiencia contextual.
+        ================================================= */}
+
+        <MobileChecklistProfileIntro
+          perfilCodigo={
+            perfilCodigo
+          }
+          perfilNome={
+            perfilNome
+          }
+          layoutMobile={
+            layoutMobile
+          }
+          natureza={
+            tipo
+          }
+          contextoNome={
+            contextoNome
+          }
+          totalPendencias={
+            pendenciasAtivas.length
+          }
+        />
+
+
+        <section
+          className="
+            overflow-hidden
+            rounded-[9px]
+            border border-line
+            bg-white
+          "
+        >
+
+          <div
+            className="
+              grid grid-cols-2
+              divide-x divide-y
+              divide-line-soft
+            "
+          >
+
+            <div className="px-3 py-2.5">
+
+              <div
+                className="
+                  flex items-center
+                  gap-1.5
+                  text-[10px]
+                  text-ink-faint
+                "
+              >
+
+                <Truck
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                />
+
+                Veículo
+
+              </div>
+
+
+              <p
+                className="
+                  tabular
+                  mt-1
+                  text-sm
+                  font-semibold
+                  text-ink
+                "
+              >
+                {
+                  veiculoResumo
+                    .placa
+                }
+              </p>
+
+
+              <p
+                className="
+                  truncate
+                  text-[10px]
+                  text-ink-muted
+                "
+              >
+                {
+                  veiculoResumo
+                    .codigo_frota
+                    ? `Frota ${veiculoResumo.codigo_frota}`
+                    : 'Sem número de frota'
+                }
+              </p>
+
+            </div>
+
+
+            <div className="px-3 py-2.5">
+
+              <div
+                className="
+                  flex items-center
+                  gap-1.5
+                  text-[10px]
+                  text-ink-faint
+                "
+              >
+
+                <Gauge
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                />
+
+                KM
+
+              </div>
+
+
+              <p
+                className="
+                  tabular
+                  mt-1
+                  text-sm
+                  font-semibold
+                  text-ink
+                "
+              >
+                {
+                  km.toLocaleString(
+                    'pt-BR'
+                  )
+                }
+              </p>
+
+
+              <p
+                className="
+                  text-[10px]
+                  text-ink-muted
+                "
+              >
+                Atual
+              </p>
+
+            </div>
+
+
+            <div className="px-3 py-2.5">
+
+              <div
+                className="
+                  flex items-center
+                  gap-1.5
+                  text-[10px]
+                  text-ink-faint
+                "
+              >
+
+                <UserRound
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                />
+
+                Motorista
+
+              </div>
+
+
+              <p
+                className="
+                  mt-1
+                  truncate
+                  text-xs
+                  font-semibold
+                  text-ink
+                "
+              >
+                {
+                  motoristaResumo
+                    ?.nome ??
+                  'Não informado'
+                }
+              </p>
+
+
+              <p
+                className="
+                  truncate
+                  text-[10px]
+                  text-ink-muted
+                "
+              >
+                {
+                  motoristaResumo
+                    ?.matricula
+                    ? `Mat. ${motoristaResumo.matricula}`
+                    : 'Sem vínculo'
+                }
+              </p>
+
+            </div>
+
+
+            <div className="px-3 py-2.5">
+
+              <div
+                className="
+                  flex items-center
+                  gap-1.5
+                  text-[10px]
+                  text-ink-faint
+                "
+              >
+
+                <CalendarClock
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                />
+
+                Início
+
+              </div>
+
+
+              <p
+                className="
+                  tabular
+                  mt-1
+                  text-xs
+                  font-semibold
+                  text-ink
+                "
+              >
+                {dataHoraFormatada}
+              </p>
+
+
+              <p
+                className="
+                  text-[10px]
+                  text-ink-muted
+                "
+              >
+                {tipoLabel[tipo]} · {contextoNome}
+              </p>
+
+            </div>
+
+          </div>
+
         </section>
 
-        <section className="rounded-3xl bg-blue-50 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-blue-950">{categoriaAtual.nome}</h2>
-              {categoriaAtual.descricao && <p className="mt-1 text-sm text-blue-700/70">{categoriaAtual.descricao}</p>}
-              <p className="mt-1 text-xs text-blue-700">{respondidosCategoria} de {itensCategoria.length} respondidos nessa etapa</p>
+
+        <section
+          className="
+            rounded-[9px]
+            border border-navy-100
+            bg-navy-50
+            px-4 py-3
+          "
+        >
+
+          <div
+            className="
+              flex items-start
+              justify-between
+              gap-3
+            "
+          >
+
+            <div className="min-w-0">
+
+              <h2
+                className="
+                  text-base
+                  font-semibold
+                  text-navy-900
+                "
+              >
+                {categoriaAtual.nome}
+              </h2>
+
+
+              {
+                categoriaAtual
+                  .descricao &&
+                (
+                  <p
+                    className="
+                      mt-1
+                      text-xs
+                      leading-relaxed
+                      text-navy-700
+                    "
+                  >
+                    {
+                      categoriaAtual
+                        .descricao
+                    }
+                  </p>
+                )
+              }
+
+
+              <p
+                className="
+                  tabular
+                  mt-1
+                  text-[10px]
+                  font-medium
+                  text-navy-700
+                "
+              >
+                {
+                  respondidosCategoria
+                } de {
+                  itensCategoria.length
+                } respondidos
+              </p>
+
             </div>
-            <button onClick={marcarCategoriaComoOk} className="shrink-0 rounded-2xl bg-white px-3 py-2 text-xs font-bold text-blue-700 shadow-sm">
+
+
+            <button
+              type="button"
+              onClick={
+                marcarCategoriaComoOk
+              }
+              className="
+                shrink-0
+                rounded-[7px]
+                border
+                border-navy-100
+                bg-white
+                px-2.5 py-2
+                text-[10px]
+                font-semibold
+                text-navy-700
+                active:bg-navy-50
+              "
+            >
               OK nos simples
             </button>
+
           </div>
+
         </section>
 
-        <div className="space-y-3">
-          {itensCategoria.map((item, index) => (
-            <MobileChecklistItem
-              key={item.id}
-              numero={index + 1}
-              total={itensCategoria.length}
-              item={item}
-              valor={respostas.get(item.id) ?? { resposta: null, observacao: '', fotos: [] }}
-              onChange={(valor) => atualizarResposta(item.id, valor)}
-              pastaStorage={pastaStorage}
-            />
-          ))}
+
+        <div className="space-y-2.5">
+
+          {
+            itensCategoria.map(
+              (
+                item,
+                index
+              ) => (
+
+                <MobileChecklistItem
+                  key={
+                    item.id
+                  }
+                  numero={
+                    index + 1
+                  }
+                  total={
+                    itensCategoria.length
+                  }
+                  item={
+                    item
+                  }
+                  valor={
+                    respostas.get(
+                      item.id
+                    ) ??
+                    {
+                      resposta:
+                        null,
+
+                      observacao:
+                        '',
+
+                      fotos:
+                        [],
+                    }
+                  }
+                  onChange={
+                    (
+                      valor
+                    ) =>
+                      atualizarResposta(
+                        item.id,
+                        valor
+                      )
+                  }
+                  pastaStorage={
+                    pastaStorage
+                  }
+
+                  pendencias={
+                    pendenciasAtivas
+
+                      .filter(
+                        (
+                          pendencia
+                        ) =>
+                          pendencia
+                            .item_id ===
+                          item.id
+                      )
+
+                      .map(
+                        (
+                          pendencia
+                        ) => ({
+
+                          ...pendencia,
+
+                          validacaoSelecionada:
+                            validacoesSelecionadas
+                              .has(
+                                chavePendencia(
+                                  pendencia
+                                )
+                              ),
+                        })
+                      )
+                  }
+
+                  onAlternarValidacao={
+                    alternarValidacaoPendencia
+                  }
+                />
+              )
+            )
+          }
+
         </div>
 
-        {ehUltimaCategoria && (
-          <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-            <label className="mb-2 block text-sm font-bold text-slate-800">Observações gerais</label>
-            <textarea
-              value={observacoesGerais}
-              onChange={(e) => setObservacoesGerais(e.target.value)}
-              rows={4}
-              placeholder="Observação final sobre o checklist..."
-              className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+
+        {
+          ehUltimaCategoria &&
+          usaMapaAvarias &&
+          (
+            <ChecklistAvariasVisual
+              value={
+                avariasVisuais
+              }
+              onChange={
+                setAvariasVisuais
+              }
+              pastaStorage={
+                `${pastaStorage}/avarias-visuais`
+              }
             />
-          </section>
-        )}
+          )
+        }
 
-        {ehUltimaCategoria && todasPendencias.length > 0 && (
-          <div className="rounded-3xl border border-orange-200 bg-orange-50 p-4 text-sm text-orange-700">
-            <div className="mb-1 flex items-center gap-2 font-bold"><AlertTriangle className="h-4 w-4" /> Pendências antes de enviar</div>
-            <p>{todasPendencias.length} item(ns) ainda precisam de resposta, foto ou observação.</p>
-          </div>
-        )}
-      </div>
+        {
+          ehUltimaCategoria &&
+          (
+            <section
+              className="
+                overflow-hidden
+                rounded-[9px]
+                border border-line
+                bg-white
+              "
+            >
 
-      <div className="fixed bottom-0 left-1/2 z-30 w-full max-w-md -translate-x-1/2 border-t border-slate-200 bg-white p-3 shadow-[0_-8px_24px_rgba(15,23,42,0.08)]">
-        {ehUltimaCategoria ? (
-          <button
-            onClick={finalizar}
-            disabled={finalizando}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-green-600 text-sm font-bold text-white shadow-sm disabled:bg-slate-300"
-          >
-            {finalizando ? <Loader2 className="h-5 w-5 animate-spin" /> : <CheckCircle2 className="h-5 w-5" />}
-            {finalizando ? 'Enviando...' : 'Finalizar e sincronizar'}
-          </button>
-        ) : (
-          <button onClick={proximaCategoria} className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 text-sm font-bold text-white shadow-sm">
-            Próxima etapa
-            <ChevronRight className="h-5 w-5" />
-          </button>
-        )}
-      </div>
+              <div
+                className="
+                  border-b border-line
+                  px-4 py-3
+                "
+              >
+
+                <h2
+                  className="
+                    text-sm
+                    font-semibold
+                    text-ink
+                  "
+                >
+                  Resumo do checklist
+                </h2>
+
+              </div>
+
+
+              <div
+                className="
+                  grid grid-cols-3
+                  divide-x
+                  divide-line-soft
+                "
+              >
+
+                <div
+                  className="
+                    px-3 py-3
+                    text-center
+                  "
+                >
+
+                  <p
+                    className="
+                      tabular
+                      text-lg
+                      font-semibold
+                      text-state-ok
+                    "
+                  >
+                    {totalOk}
+                  </p>
+
+                  <p
+                    className="
+                      text-[10px]
+                      text-ink-muted
+                    "
+                  >
+                    OK
+                  </p>
+
+                </div>
+
+
+                <div
+                  className="
+                    px-3 py-3
+                    text-center
+                  "
+                >
+
+                  <p
+                    className="
+                      tabular
+                      text-lg
+                      font-semibold
+                      text-state-danger
+                    "
+                  >
+                    {totalNaoConformes}
+                  </p>
+
+                  <p
+                    className="
+                      text-[10px]
+                      text-ink-muted
+                    "
+                  >
+                    Não conformes
+                  </p>
+
+                </div>
+
+
+                <div
+                  className="
+                    px-3 py-3
+                    text-center
+                  "
+                >
+
+                  <p
+                    className="
+                      tabular
+                      text-lg
+                      font-semibold
+                      text-ink
+                    "
+                  >
+                    {
+                      totalItens -
+                      totalRespondidos
+                    }
+                  </p>
+
+                  <p
+                    className="
+                      text-[10px]
+                      text-ink-muted
+                    "
+                  >
+                    Pendentes
+                  </p>
+
+                </div>
+
+              </div>
+
+            </section>
+          )
+        }
+
+
+        {
+          ehUltimaCategoria &&
+          (
+            <section
+              className="
+                rounded-[9px]
+                border border-line
+                bg-white
+                p-4
+              "
+            >
+
+              <label
+                htmlFor="observacoes-gerais-mobile"
+                className="
+                  text-xs
+                  font-semibold
+                  text-ink-secondary
+                "
+              >
+                Observações gerais
+              </label>
+
+
+              <textarea
+                id="observacoes-gerais-mobile"
+                value={
+                  observacoesGerais
+                }
+                onChange={
+                  (
+                    event
+                  ) =>
+                    setObservacoesGerais(
+                      event
+                        .target
+                        .value
+                    )
+                }
+                rows={4}
+                placeholder="Observação final sobre o checklist..."
+                className="
+                  mt-1.5
+                  w-full
+                  resize-none
+                  rounded-[8px]
+                  border
+                  border-line-strong
+                  bg-white
+                  px-3 py-2.5
+                  text-base
+                  text-ink
+                  outline-none
+                  placeholder:text-ink-faint
+                  focus:border-navy-700
+                  focus:ring-2
+                  focus:ring-navy-700/10
+                "
+              />
+
+            </section>
+          )
+        }
+
+
+        {
+          ehUltimaCategoria &&
+          todasPendencias
+            .length > 0 &&
+          (
+            <div
+              className="
+                flex items-start
+                gap-2.5
+                rounded-[9px]
+                border
+                border-state-warn/20
+                bg-state-warn-bg
+                px-4 py-3
+              "
+            >
+
+              <AlertTriangle
+                className="
+                  mt-0.5
+                  h-4 w-4
+                  shrink-0
+                  text-state-warn
+                "
+                strokeWidth={1.75}
+              />
+
+
+              <div>
+
+                <p
+                  className="
+                    text-xs
+                    font-semibold
+                    text-state-warn
+                  "
+                >
+                  {
+                    todasPendencias.length
+                  } pendência(s) antes do envio
+                </p>
+
+
+                <p
+                  className="
+                    mt-0.5
+                    text-xs
+                    leading-relaxed
+                    text-state-warn/80
+                  "
+                >
+                  Revise respostas, fotos, observações e detalhamentos obrigatórios.
+                </p>
+
+              </div>
+
+            </div>
+          )
+        }
+
+      </main>
+
+
+      <footer
+        className="
+          fixed bottom-0
+          left-1/2
+          z-40
+          w-full
+          max-w-[480px]
+          -translate-x-1/2
+          border-t border-line
+          bg-white
+          px-3
+          pb-[max(12px,env(safe-area-inset-bottom))]
+          pt-3
+        "
+      >
+
+        {
+          ehUltimaCategoria
+            ? (
+                <button
+                  type="button"
+                  onClick={
+                    finalizar
+                  }
+                  disabled={
+                    finalizando ||
+                    todasPendencias
+                      .length > 0
+                  }
+                  className="
+                    flex min-h-action
+                    w-full
+                    items-center
+                    justify-center
+                    gap-2
+                    rounded-[8px]
+                    bg-state-ok
+                    px-4
+                    text-sm
+                    font-semibold
+                    text-white
+                    transition-colors
+                    disabled:cursor-not-allowed
+                    disabled:bg-line-strong
+                    disabled:text-ink-muted
+                  "
+                >
+
+                  {
+                    finalizando
+                      ? (
+                          <Loader2
+                            className="
+                              h-4 w-4
+                              animate-spin
+                            "
+                          />
+                        )
+                      : (
+                          <CheckCircle2
+                            className="h-4 w-4"
+                            strokeWidth={1.75}
+                          />
+                        )
+                  }
+
+
+                  {
+                    finalizando
+                      ? 'Enviando...'
+                      : todasPendencias
+                          .length > 0
+                        ? `${todasPendencias.length} pendência(s)`
+                        : 'Finalizar e enviar'
+                  }
+
+                </button>
+              )
+
+            : (
+                <div
+                  className="
+                    grid
+                    grid-cols-[48px_1fr]
+                    gap-2
+                  "
+                >
+
+                  <button
+                    type="button"
+                    aria-label="Etapa anterior"
+                    onClick={
+                      categoriaAnterior
+                    }
+                    className="
+                      grid min-h-action
+                      place-items-center
+                      rounded-[8px]
+                      border border-line
+                      bg-white
+                      text-ink-secondary
+                      active:bg-surface-muted
+                    "
+                  >
+
+                    <ChevronLeft
+                      className="h-5 w-5"
+                      strokeWidth={1.75}
+                    />
+
+                  </button>
+
+
+                  <button
+                    type="button"
+                    onClick={
+                      proximaCategoria
+                    }
+                    className="
+                      flex min-h-action
+                      items-center
+                      justify-center
+                      gap-2
+                      rounded-[8px]
+                      bg-navy-800
+                      px-4
+                      text-sm
+                      font-semibold
+                      text-white
+                      active:bg-navy-900
+                    "
+                  >
+
+                    Próxima etapa
+
+                    <ChevronRight
+                      className="h-4 w-4"
+                      strokeWidth={1.75}
+                    />
+
+                  </button>
+
+                </div>
+              )
+        }
+
+      </footer>
+
     </div>
   )
 }

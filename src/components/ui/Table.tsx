@@ -1,11 +1,12 @@
+import type { LucideIcon } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { cn } from '@/utils'
-import { LucideIcon } from 'lucide-react'
 
 interface Column<T> {
   key: string
   label: string
   className?: string
-  render?: (row: T) => React.ReactNode
+  render?: (row: T) => ReactNode
 }
 
 interface TableProps<T> {
@@ -28,34 +29,44 @@ export function Table<T>({
   onRowClick,
 }: TableProps<T>) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-slate-200">
-            {columns.map((col) => (
+    <div className="w-full overflow-x-auto">
+      <table className="w-full min-w-max border-collapse text-sm">
+        <thead className="bg-surface-subtle">
+          <tr className="h-9 border-b border-line">
+            {columns.map((column) => (
               <th
-                key={col.key}
+                key={column.key}
                 className={cn(
-                  'text-left py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wide whitespace-nowrap',
-                  col.className
+                  'whitespace-nowrap px-3 text-left text-[10px] font-semibold uppercase tracking-[0.055em] text-ink-muted',
+                  column.className
                 )}
               >
-                {col.label}
+                {column.label}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100">
+
+        <tbody>
           {data.length === 0 ? (
             <tr>
               <td colSpan={columns.length}>
-                <div className="flex flex-col items-center justify-center py-14 text-center">
+                <div className="flex min-h-[180px] flex-col items-center justify-center px-6 py-10 text-center">
                   {EmptyIcon && (
-                    <EmptyIcon className="w-10 h-10 text-slate-300 mb-3" />
+                    <EmptyIcon
+                      className="mb-3 h-7 w-7 text-ink-faint"
+                      strokeWidth={1.5}
+                    />
                   )}
-                  <p className="text-slate-500 font-medium text-sm">{emptyTitle}</p>
+
+                  <p className="text-sm font-medium text-ink-secondary">
+                    {emptyTitle}
+                  </p>
+
                   {emptyDescription && (
-                    <p className="text-slate-400 text-xs mt-1">{emptyDescription}</p>
+                    <p className="mt-1 max-w-sm text-xs leading-relaxed text-ink-muted">
+                      {emptyDescription}
+                    </p>
                   )}
                 </div>
               </td>
@@ -64,22 +75,29 @@ export function Table<T>({
             data.map((row) => (
               <tr
                 key={rowKey(row)}
+                onClick={() => onRowClick?.(row)}
                 className={cn(
-                  'hover:bg-slate-50 transition-colors',
+                  'h-row border-b border-line-soft bg-white transition-colors last:border-b-0 hover:bg-surface-subtle',
                   onRowClick && 'cursor-pointer'
                 )}
-                onClick={() => onRowClick?.(row)}
               >
-                {columns.map((col) => (
-                  <td
-                    key={col.key}
-                    className={cn('py-3.5 px-4 text-slate-700', col.className)}
-                  >
-                    {col.render
-                      ? col.render(row)
-                      : String((row as Record<string, unknown>)[col.key] ?? '—')}
-                  </td>
-                ))}
+                {columns.map((column) => {
+                  const registro = row as unknown as Record<string, unknown>
+
+                  return (
+                    <td
+                      key={column.key}
+                      className={cn(
+                        'h-11 px-3 py-1.5 align-middle text-[12px] text-ink-secondary',
+                        column.className
+                      )}
+                    >
+                      {column.render
+                        ? column.render(row)
+                        : String(registro[column.key] ?? '—')}
+                    </td>
+                  )
+                })}
               </tr>
             ))
           )}

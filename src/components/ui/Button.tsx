@@ -1,25 +1,41 @@
 import {
-  ButtonHTMLAttributes,
   forwardRef,
+  type ButtonHTMLAttributes,
 } from 'react'
+
+import { Loader2 } from 'lucide-react'
 import { cn } from '@/utils'
 
-interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?:
-    | 'primary'
-    | 'secondary'
-    | 'ghost'
-    | 'danger'
-    | 'outline'
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'outline'
   size?: 'sm' | 'md' | 'lg'
   loading?: boolean
 }
 
-const Button = forwardRef<
-  HTMLButtonElement,
-  ButtonProps
->(
+const variants = {
+  primary:
+    'border border-navy-900 bg-navy-900 text-white hover:border-navy-800 hover:bg-navy-800',
+
+  secondary:
+    'border border-line-strong bg-white text-ink-secondary hover:bg-surface-subtle',
+
+  outline:
+    'border border-line-strong bg-white text-ink-secondary hover:bg-surface-subtle',
+
+  ghost:
+    'border border-transparent bg-transparent text-ink-muted hover:bg-surface-subtle hover:text-ink',
+
+  danger:
+    'border border-line-strong bg-white text-state-danger hover:border-state-danger/30 hover:bg-state-danger-bg',
+}
+
+const sizes = {
+  sm: 'h-8 px-2.5 text-xs',
+  md: 'h-9 px-3.5 text-sm',
+  lg: 'h-10 px-4 text-sm',
+}
+
+const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   (
     {
       className,
@@ -31,61 +47,28 @@ const Button = forwardRef<
       ...props
     },
     ref
-  ) => {
-    const variants = {
-      primary: 'trz-btn-primary',
-      secondary: 'trz-btn-secondary',
-      ghost: 'trz-btn-ghost',
-      danger: 'trz-btn-danger',
-      outline: 'trz-btn-outline',
-    }
+  ) => (
+    <button
+      ref={ref}
+      disabled={disabled || loading}
+      className={cn(
+        'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[6px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-50',
+        variants[variant],
+        sizes[size],
+        className
+      )}
+      {...props}
+    >
+      {loading && (
+        <Loader2
+          className="h-3.5 w-3.5 animate-spin"
+          strokeWidth={1.75}
+        />
+      )}
 
-    const sizes = {
-      sm: 'min-h-7 px-2 text-[10px]',
-      md: '',
-      lg: 'min-h-9 px-4 text-xs',
-    }
-
-    return (
-      <button
-        ref={ref}
-        className={cn(
-          'trz-btn',
-          variants[variant],
-          sizes[size],
-          className
-        )}
-        disabled={disabled || loading}
-        {...props}
-      >
-        {loading && (
-          <svg
-            className="h-3.5 w-3.5 animate-spin"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 24 24"
-          >
-            <circle
-              className="opacity-25"
-              cx="12"
-              cy="12"
-              r="10"
-              stroke="currentColor"
-              strokeWidth="4"
-            />
-
-            <path
-              className="opacity-75"
-              fill="currentColor"
-              d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"
-            />
-          </svg>
-        )}
-
-        {children}
-      </button>
-    )
-  }
+      {children}
+    </button>
+  )
 )
 
 Button.displayName = 'Button'

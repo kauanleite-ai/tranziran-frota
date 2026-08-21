@@ -1,248 +1,1836 @@
 'use client'
 
-import { useMemo, useState } from 'react'
-import Link from 'next/link'
-import { ArrowRight, Car, ClipboardList, Gauge, Loader2, Search, Truck, UserRound } from 'lucide-react'
-import { dadosParaIniciarChecklist } from '@/lib/actions/checklists'
-import { useToast } from '@/components/ui/Toast'
-import { MobileChecklistWizard } from './MobileChecklistWizard'
-import { TIPO_VEICULO_LABEL } from '@/lib/constants'
+import {
+  useMemo,
+  useState,
+} from 'react'
+
+import {
+  ArrowRight,
+  Car,
+  Check,
+  ClipboardList,
+  Gauge,
+  Loader2,
+  Search,
+  ShieldAlert,
+  Truck,
+  UserRound,
+} from 'lucide-react'
+
+import {
+  dadosParaIniciarChecklist,
+  type PendenciaAtivaChecklist,
+} from '@/lib/actions/checklists'
+
+import {
+  useToast,
+} from '@/components/ui/Toast'
+
+import {
+  MobileChecklistWizard,
+} from './MobileChecklistWizard'
+
+import {
+  TIPO_VEICULO_LABEL,
+} from '@/lib/constants'
+
 
 type Veiculo = {
-  id: string
-  placa: string
-  codigo_frota: string | null
-  tipo: string
-  km_atual: number | null
-  checklist_base_concluido: boolean
-  bloqueado_checklist?: boolean
-  status_operacional?: string
-  bloqueio_motivo?: string | null
+
+  id:
+    string
+
+  placa:
+    string
+
+  codigo_frota:
+    string |
+    null
+
+  tipo:
+    string
+
+  km_atual:
+    number |
+    null
+
+  checklist_base_concluido:
+    boolean
+
+  bloqueado_checklist?:
+    boolean
+
+  status_operacional?:
+    string
+
+  bloqueio_motivo?:
+    string |
+    null
 }
 
-type Motorista = { id: string; nome: string; matricula: string }
+
+type Motorista = {
+
+  id:
+    string
+
+  nome:
+    string
+
+  matricula:
+    string
+}
+
 
 type Item = {
-  id: string
-  nome: string
-  descricao: string | null
-  exige_foto: boolean
-  exige_obs_se_nao_ok: boolean
-  item_critico: boolean
+
+  id:
+    string
+
+  nome:
+    string
+
+  descricao:
+    string |
+    null
+
+  exige_foto:
+    boolean
+
+  exige_obs_se_nao_ok:
+    boolean
+
+  item_critico:
+    boolean
 }
 
-type Categoria = { id: string; nome: string; descricao: string | null; checklist_items: Item[] }
 
-type WizardData = {
-  veiculoId: string
-  motoristaId: string
-  tipo: 'base' | 'saida' | 'retorno'
-  km: number
-  templateVersionId: string
-  categorias: Categoria[]
-  veiculoResumo: { placa: string; codigo_frota: string | null; tipo: string }
-  motoristaResumo: { nome: string; matricula: string } | null
-  dataHoraInicio: string
+type Categoria = {
+
+  id:
+    string
+
+  nome:
+    string
+
+  descricao:
+    string |
+    null
+
+  checklist_items:
+    Item[]
 }
 
-interface Props {
-  veiculos: Veiculo[]
-  motoristas: Motorista[]
-  veiculoPreSelecionado?: string
+
+type NaturezaChecklist =
+  | 'inicial'
+  | 'periodico'
+  | 'operacional'
+
+
+type ContextoChecklist = {
+
+  contexto_id:
+    string
+
+  contexto_codigo:
+    string
+
+  contexto_nome:
+    string
+
+  contexto_descricao:
+    string |
+    null
+
+  natureza:
+    NaturezaChecklist
+
+  padrao:
+    boolean
 }
 
-export function MobileChecklistClient({ veiculos, motoristas, veiculoPreSelecionado }: Props) {
-  const { error: toastError } = useToast()
-  const [busca, setBusca] = useState('')
-  const [veiculoId, setVeiculoId] = useState(veiculoPreSelecionado ?? '')
-  const [motoristaId, setMotoristaId] = useState('')
-  const [tipo, setTipo] = useState<'base' | 'saida' | 'retorno'>('base')
-  const [km, setKm] = useState('')
-  const [carregando, setCarregando] = useState(false)
-  const [wizard, setWizard] = useState<WizardData | null>(null)
 
-  const veiculoSelecionado = veiculos.find((v) => v.id === veiculoId)
+type ConfiguracaoChecklist = {
 
-  const veiculosFiltrados = useMemo(() => {
-    const termo = busca.trim().toLowerCase()
-    const lista = termo
-      ? veiculos.filter((v) => v.placa.toLowerCase().includes(termo) || (v.codigo_frota ?? '').toLowerCase().includes(termo))
-      : veiculos
-    return lista.slice(0, 80)
-  }, [busca, veiculos])
+  perfil: {
 
-  function selecionarVeiculo(id: string) {
-    const veiculo = veiculos.find((v) => v.id === id)
-    setVeiculoId(id)
-    if (veiculo) {
-      setKm(veiculo.km_atual ? String(veiculo.km_atual) : '')
-      setTipo(veiculo.checklist_base_concluido ? 'saida' : 'base')
-      if (veiculo.bloqueado_checklist) {
-        toastError(veiculo.bloqueio_motivo || 'Este veículo está bloqueado por ocorrência aberta.')
-      }
-    }
+    id:
+      string
+
+    codigo:
+      string
+
+    nome:
+      string
+
+    layout_mobile:
+      string
+
+    controlador_modulo_id:
+      string |
+      null
+
+    intervalo_dias:
+      number
   }
 
-  async function iniciar() {
-    if (!veiculoId || !km) {
-      toastError('Selecione o veículo e informe o KM atual.')
+  contextos_disponiveis:
+    ContextoChecklist[]
+}
+
+
+/*
+ * P5.6-A - INICIALIZACAO INTELIGENTE
+ * P5.6-B - PENDENCIA NO ITEM
+ *
+ * O wizard recebe a configuracao efetiva que veio do perfil
+ * do veiculo. Ele nao tenta deduzir template pelo tipo.
+ */
+type WizardData = {
+
+  veiculoId:
+    string
+
+  motoristaId:
+    string
+
+  tipo:
+    NaturezaChecklist
+
+  checklistPerfilId:
+    string
+
+  perfilCodigo:
+    string
+
+  perfilNome:
+    string
+
+  layoutMobile:
+    string
+
+  contextoId:
+    string
+
+  contextoNome:
+    string
+
+  km:
+    number
+
+  templateVersionId:
+    string
+
+  categorias:
+    Categoria[]
+
+  pendenciasAtivas:
+    PendenciaAtivaChecklist[]
+
+  veiculoResumo: {
+
+    placa:
+      string
+
+    codigo_frota:
+      string |
+      null
+
+    tipo:
+      string
+  }
+
+  motoristaResumo: {
+
+    nome:
+      string
+
+    matricula:
+      string
+
+  } | null
+
+  dataHoraInicio:
+    string
+}
+
+
+interface Props {
+
+  veiculos:
+    Veiculo[]
+
+  motoristas:
+    Motorista[]
+
+  veiculoPreSelecionado?:
+    string
+}
+
+
+export function MobileChecklistClient({
+  veiculos,
+  motoristas,
+  veiculoPreSelecionado,
+}: Props) {
+
+  const {
+    error:
+      toastError,
+  } =
+    useToast()
+
+
+  const [
+    busca,
+    setBusca,
+  ] =
+    useState('')
+
+
+  const [
+    veiculoId,
+    setVeiculoId,
+  ] =
+    useState(
+      veiculoPreSelecionado ??
+      ''
+    )
+
+
+  const [
+    motoristaId,
+    setMotoristaId,
+  ] =
+    useState('')
+
+
+  const [
+    natureza,
+    setNatureza,
+  ] =
+    useState<
+      NaturezaChecklist
+    >(
+      'periodico'
+    )
+
+
+  const [
+    contextoId,
+    setContextoId,
+  ] =
+    useState('')
+
+
+  const [
+    configuracao,
+    setConfiguracao,
+  ] =
+    useState<
+      ConfiguracaoChecklist |
+      null
+    >(
+      null
+    )
+
+
+  const [
+    carregandoConfiguracao,
+    setCarregandoConfiguracao,
+  ] =
+    useState(false)
+
+
+  const [
+    km,
+    setKm,
+  ] =
+    useState('')
+
+
+  const [
+    carregando,
+    setCarregando,
+  ] =
+    useState(false)
+
+
+  const [
+    wizard,
+    setWizard,
+  ] =
+    useState<
+      WizardData |
+      null
+    >(
+      null
+    )
+
+
+  const veiculoSelecionado =
+    veiculos.find(
+      (
+        veiculo
+      ) =>
+        veiculo.id ===
+        veiculoId
+    )
+
+
+  const veiculosFiltrados =
+    useMemo(
+      () => {
+
+        const termo =
+          busca
+            .trim()
+            .toLowerCase()
+
+
+        const lista =
+          termo
+            ? veiculos.filter(
+                (
+                  veiculo
+                ) =>
+                  veiculo.placa
+                    .toLowerCase()
+                    .includes(
+                      termo
+                    ) ||
+                  (
+                    veiculo.codigo_frota ??
+                    ''
+                  )
+                    .toLowerCase()
+                    .includes(
+                      termo
+                    )
+              )
+            : veiculos
+
+
+        return lista.slice(
+          0,
+          80
+        )
+      },
+      [
+        busca,
+        veiculos,
+      ]
+    )
+
+
+  const naturezasDisponiveis =
+    useMemo(
+      () => {
+
+        const valores =
+          configuracao
+            ?.contextos_disponiveis
+            .map(
+              (
+                item
+              ) =>
+                item.natureza
+            ) ??
+          []
+
+        return [
+          ...new Set(
+            valores
+          ),
+        ]
+      },
+      [
+        configuracao,
+      ]
+    )
+
+
+  const contextosDaNatureza =
+    useMemo(
+      () =>
+
+        configuracao
+          ?.contextos_disponiveis
+          .filter(
+            (
+              item
+            ) =>
+              item.natureza ===
+              natureza
+          ) ??
+        [],
+
+      [
+        configuracao,
+        natureza,
+      ]
+    )
+
+
+  function alterarNatureza(
+    novaNatureza:
+      NaturezaChecklist
+  ) {
+
+    setNatureza(
+      novaNatureza
+    )
+
+
+    const candidatos =
+      configuracao
+        ?.contextos_disponiveis
+        .filter(
+          (
+            item
+          ) =>
+            item.natureza ===
+            novaNatureza
+        ) ??
+      []
+
+
+    const selecionado =
+      candidatos.find(
+        (
+          item
+        ) =>
+          item.padrao
+      ) ??
+      candidatos[0]
+
+
+    setContextoId(
+      selecionado
+        ?.contexto_id ??
+      ''
+    )
+  }
+
+  async function selecionarVeiculo(
+    id:
+      string
+  ) {
+
+    const veiculo =
+      veiculos.find(
+        (
+          item
+        ) =>
+          item.id ===
+          id
+      )
+
+
+    setVeiculoId(
+      id
+    )
+
+    setConfiguracao(
+      null
+    )
+
+    setContextoId(
+      ''
+    )
+
+
+    if (!veiculo) {
       return
     }
 
-    setCarregando(true)
-    try {
-      const resultado = await dadosParaIniciarChecklist(veiculoId)
-      const motoristaSelecionado = motoristas.find((m) => m.id === motoristaId) ?? null
-      const veiculo = veiculos.find((v) => v.id === veiculoId) ?? resultado.veiculo
 
-      setWizard({
-        veiculoId,
-        motoristaId,
-        tipo,
-        km: Number(km),
-        templateVersionId: resultado.template_version_id,
-        categorias: resultado.categorias as never,
-        veiculoResumo: {
-          placa: veiculo.placa,
-          codigo_frota: 'codigo_frota' in veiculo ? veiculo.codigo_frota : null,
-          tipo: veiculo.tipo,
+    setKm(
+      veiculo.km_atual
+        ? String(
+            veiculo.km_atual
+          )
+        : ''
+    )
+
+
+    setCarregandoConfiguracao(
+      true
+    )
+
+
+    try {
+
+      /*
+       * Primeira leitura:
+       *
+       * veiculo
+       *   -> perfil
+       *   -> template
+       *   -> naturezas
+       *   -> contextos
+       *
+       * O backend devolve a opcao padrao do perfil.
+       */
+      const resultado =
+        await dadosParaIniciarChecklist(
+          id
+        )
+
+
+      setConfiguracao({
+
+        perfil: {
+
+          id:
+            resultado.perfil.id,
+
+          codigo:
+            resultado.perfil.codigo,
+
+          nome:
+            resultado.perfil.nome,
+
+          layout_mobile:
+            resultado
+              .perfil
+              .layout_mobile,
+
+          controlador_modulo_id:
+            resultado
+              .perfil
+              .controlador_modulo_id,
+
+          intervalo_dias:
+            resultado
+              .perfil
+              .intervalo_dias,
         },
-        motoristaResumo: motoristaSelecionado ? { nome: motoristaSelecionado.nome, matricula: motoristaSelecionado.matricula } : null,
-        dataHoraInicio: new Date().toISOString(),
+
+        contextos_disponiveis:
+          resultado
+            .contextos_disponiveis as
+              ContextoChecklist[],
       })
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Erro ao iniciar checklist.')
-    } finally {
-      setCarregando(false)
+
+
+      setNatureza(
+        resultado.natureza as
+          NaturezaChecklist
+      )
+
+
+      setContextoId(
+        resultado
+          .contexto
+          .contexto_id
+      )
+    }
+    catch (
+      err
+    ) {
+
+      setConfiguracao(
+        null
+      )
+
+      setContextoId(
+        ''
+      )
+
+
+      toastError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao carregar configuração do checklist.'
+      )
+    }
+    finally {
+
+      setCarregandoConfiguracao(
+        false
+      )
     }
   }
 
-  if (wizard) {
-    return <MobileChecklistWizard {...wizard} onVoltar={() => setWizard(null)} />
+
+  async function iniciar() {
+
+    if (
+      !veiculoId ||
+      !km
+    ) {
+
+      toastError(
+        'Selecione o veículo e informe o KM atual.'
+      )
+
+      return
+    }
+
+
+    if (
+      !configuracao
+    ) {
+
+      toastError(
+        'A configuração do checklist deste veículo ainda não foi carregada.'
+      )
+
+      return
+    }
+
+
+    if (
+      !contextoId
+    ) {
+
+      toastError(
+        'Selecione o contexto da inspeção.'
+      )
+
+      return
+    }
+
+
+    setCarregando(
+      true
+    )
+
+
+    try {
+
+      /*
+       * Segunda leitura:
+       *
+       * agora com a natureza e o contexto efetivamente
+       * escolhidos pelo operador.
+       *
+       * O backend valida se ambos pertencem ao perfil.
+       */
+      const resultado =
+        await dadosParaIniciarChecklist(
+          veiculoId,
+          natureza,
+          contextoId
+        )
+
+
+      const motoristaSelecionado =
+        motoristas.find(
+          (
+            motorista
+          ) =>
+            motorista.id ===
+            motoristaId
+        ) ??
+        null
+
+
+      const veiculo =
+        veiculos.find(
+          (
+            item
+          ) =>
+            item.id ===
+            veiculoId
+        ) ??
+        resultado.veiculo
+
+
+      setWizard({
+
+        veiculoId,
+
+        motoristaId,
+
+        tipo:
+          resultado.natureza as
+            NaturezaChecklist,
+
+        checklistPerfilId:
+          resultado.perfil.id,
+
+        perfilCodigo:
+          resultado.perfil.codigo,
+
+        perfilNome:
+          resultado.perfil.nome,
+
+        layoutMobile:
+          resultado
+            .perfil
+            .layout_mobile,
+
+        contextoId:
+          resultado
+            .contexto
+            .contexto_id,
+
+        contextoNome:
+          resultado
+            .contexto
+            .contexto_nome,
+
+        km:
+          Number(
+            km
+          ),
+
+        templateVersionId:
+          resultado
+            .template_version_id,
+
+        categorias:
+          resultado
+            .categorias as
+            Categoria[],
+
+        pendenciasAtivas:
+          (
+            resultado
+              .pendencias_ativas ??
+            []
+          ) as
+            PendenciaAtivaChecklist[],
+
+        veiculoResumo: {
+
+          placa:
+            veiculo.placa,
+
+          codigo_frota:
+            'codigo_frota' in
+              veiculo
+              ? veiculo
+                  .codigo_frota
+              : null,
+
+          tipo:
+            veiculo.tipo,
+        },
+
+        motoristaResumo:
+          motoristaSelecionado
+            ? {
+
+                nome:
+                  motoristaSelecionado
+                    .nome,
+
+                matricula:
+                  motoristaSelecionado
+                    .matricula,
+              }
+            : null,
+
+        dataHoraInicio:
+          new Date()
+            .toISOString(),
+      })
+    }
+    catch (
+      err
+    ) {
+
+      toastError(
+        err instanceof Error
+          ? err.message
+          : 'Erro ao iniciar checklist.'
+      )
+    }
+    finally {
+
+      setCarregando(
+        false
+      )
+    }
   }
 
+
+  if (wizard) {
+
+    return (
+      <MobileChecklistWizard
+        {...wizard}
+        onVoltar={() =>
+          setWizard(
+            null
+          )
+        }
+      />
+    )
+  }
+
+
   return (
-    <div className="flex-1 space-y-4 p-4 pb-24">
-      <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-        <label className="mb-2 block text-sm font-bold text-slate-800">Buscar veículo</label>
-        <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3">
-          <Search className="h-5 w-5 text-slate-400" />
-          <input
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Digite placa ou frota"
-            className="min-w-0 flex-1 bg-transparent text-base font-medium outline-none placeholder:text-slate-400"
-          />
+    <div
+      className="
+        flex-1
+        space-y-4
+        bg-surface-muted
+        px-4 py-4
+        pb-8
+      "
+    >
+
+      <section
+        className="
+          overflow-hidden
+          rounded-[9px]
+          border border-line
+          bg-white
+        "
+      >
+
+        <div
+          className="
+            border-b border-line
+            px-4 py-3
+          "
+        >
+
+          <p
+            className="
+              text-[10px]
+              font-semibold
+              uppercase
+              tracking-[0.08em]
+              text-ink-faint
+            "
+          >
+            Etapa 1
+          </p>
+
+
+          <h2
+            className="
+              mt-1
+              text-sm
+              font-semibold
+              text-ink
+            "
+          >
+            Selecionar veículo
+          </h2>
+
+
+          <p
+            className="
+              mt-0.5
+              text-xs
+              text-ink-muted
+            "
+          >
+            Busque pela placa ou pelo número de frota.
+          </p>
+
         </div>
 
-        <div className="mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
-          {veiculosFiltrados.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400">Nenhum veículo encontrado.</p>
-          ) : (
-            veiculosFiltrados.map((veiculo) => {
-              const selecionado = veiculo.id === veiculoId
-              const Icon = veiculo.tipo === 'carro_passeio' ? Car : Truck
-              return (
-                <button
-                  key={veiculo.id}
-                  type="button"
-                  onClick={() => selecionarVeiculo(veiculo.id)}
-                  className={`flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition active:scale-[0.99] ${
-                    selecionado ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-100' : 'border-slate-200 bg-white'
-                  }`}
-                >
-                  <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-blue-100 text-blue-700">
-                    <Icon className="h-5 w-5" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-mono text-base font-bold text-slate-950">{veiculo.placa}</p>
-                    <p className="truncate text-xs text-slate-500">
-                      {TIPO_VEICULO_LABEL[veiculo.tipo as keyof typeof TIPO_VEICULO_LABEL] ?? veiculo.tipo}
-                      {veiculo.codigo_frota ? ` · Frota ${veiculo.codigo_frota}` : ''}
-                    </p>
-                  </div>
-                  {veiculo.bloqueado_checklist ? (
-                    <span className="rounded-full bg-red-100 px-2 py-1 text-[10px] font-bold text-red-700">Bloqueado</span>
-                  ) : !veiculo.checklist_base_concluido && (
-                    <span className="rounded-full bg-orange-100 px-2 py-1 text-[10px] font-bold text-orange-700">Sem base</span>
-                  )}
-                </button>
-              )
-            })
-          )}
-        </div>
-      </div>
 
-      {veiculoSelecionado && (
-        <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="mb-3 text-sm font-bold text-slate-800">Dados do preenchimento</p>
+        <div className="p-3">
 
-          <div className="space-y-3">
-            <label className="block">
-              <span className="mb-1 flex items-center gap-1.5 text-sm font-bold text-slate-700"><ClipboardList className="h-4 w-4" /> Tipo</span>
-              <select
-                value={tipo}
-                onChange={(e) => setTipo(e.target.value as never)}
-                disabled={!veiculoSelecionado.checklist_base_concluido}
-                className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base font-medium outline-none disabled:bg-slate-100"
-              >
-                {!veiculoSelecionado.checklist_base_concluido ? (
-                  <option value="base">Checklist base obrigatório</option>
-                ) : (
-                  <>
-                    <option value="saida">Saída</option>
-                    <option value="retorno">Retorno</option>
-                    <option value="base">Checklist base</option>
-                  </>
-                )}
-              </select>
-            </label>
+          <label
+            htmlFor="busca-veiculo-mobile"
+            className="
+              sr-only
+            "
+          >
+            Buscar veículo
+          </label>
 
-            <label className="block">
-              <span className="mb-1 flex items-center gap-1.5 text-sm font-bold text-slate-700"><UserRound className="h-4 w-4" /> Motorista vinculado</span>
-              <select
-                value={motoristaId}
-                onChange={(e) => setMotoristaId(e.target.value)}
-                className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-base font-medium outline-none"
-              >
-                <option value="">Sem motorista informado</option>
-                {motoristas.map((motorista) => (
-                  <option key={motorista.id} value={motorista.id}>{motorista.nome} — {motorista.matricula}</option>
-                ))}
-              </select>
-            </label>
 
-            <label className="block">
-              <span className="mb-1 flex items-center gap-1.5 text-sm font-bold text-slate-700"><Gauge className="h-4 w-4" /> KM atual</span>
-              <input
-                value={km}
-                onChange={(e) => setKm(e.target.value)}
-                type="number"
-                inputMode="numeric"
-                min={0}
-                placeholder="Ex: 152340"
-                className="h-14 w-full rounded-2xl border border-slate-200 bg-white px-4 text-lg font-bold outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-              />
-            </label>
+          <div
+            className="
+              flex min-h-touch
+              items-center
+              gap-2.5
+              rounded-[8px]
+              border border-line-strong
+              bg-white
+              px-3
+              focus-within:border-navy-700
+              focus-within:ring-2
+              focus-within:ring-navy-700/10
+            "
+          >
+
+            <Search
+              className="
+                h-4 w-4
+                shrink-0
+                text-ink-faint
+              "
+              strokeWidth={1.75}
+            />
+
+
+            <input
+              id="busca-veiculo-mobile"
+              value={
+                busca
+              }
+              onChange={
+                (
+                  event
+                ) =>
+                  setBusca(
+                    event
+                      .target
+                      .value
+                  )
+              }
+              placeholder="Placa ou frota"
+              className="
+                min-w-0
+                flex-1
+                bg-transparent
+                text-base
+                font-medium
+                text-ink
+                outline-none
+                placeholder:text-ink-faint
+              "
+            />
+
           </div>
 
-          <button
-            type="button"
-            onClick={iniciar}
-            disabled={carregando || !km}
-            className="mt-4 flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-blue-600 px-4 text-sm font-bold text-white shadow-sm transition active:scale-[0.99] disabled:cursor-not-allowed disabled:bg-slate-300"
+
+          <div
+            className="
+              mt-3
+              max-h-[330px]
+              divide-y
+              divide-line-soft
+              overflow-y-auto
+              rounded-[8px]
+              border border-line
+            "
           >
-            {carregando ? <Loader2 className="h-5 w-5 animate-spin" /> : <ArrowRight className="h-5 w-5" />}
-            {carregando ? 'Carregando checklist...' : 'Começar preenchimento'}
-          </button>
+
+            {
+              veiculosFiltrados
+                .length ===
+              0
+                ? (
+                    <div
+                      className="
+                        px-4 py-10
+                        text-center
+                        text-sm
+                        text-ink-muted
+                      "
+                    >
+                      Nenhum veículo encontrado.
+                    </div>
+                  )
+                : (
+                    veiculosFiltrados.map(
+                      (
+                        veiculo
+                      ) => {
+
+                        const selecionado =
+                          veiculo.id ===
+                          veiculoId
+
+
+                        const Icon =
+                          veiculo.tipo ===
+                            'carro_passeio'
+                            ? Car
+                            : Truck
+
+
+                        return (
+                          <button
+                            key={
+                              veiculo.id
+                            }
+                            type="button"
+                            onClick={() =>
+                              selecionarVeiculo(
+                                veiculo.id
+                              )
+                            }
+                            className={`
+                              flex min-h-[66px]
+                              w-full
+                              items-center
+                              gap-3
+                              px-3 py-2.5
+                              text-left
+                              transition-colors
+                              ${
+                                selecionado
+                                  ? 'bg-navy-50'
+                                  : 'bg-white active:bg-surface-subtle'
+                              }
+                            `}
+                          >
+
+                            <div
+                              className={`
+                                grid h-9 w-9
+                                shrink-0
+                                place-items-center
+                                rounded-[7px]
+                                ${
+                                  selecionado
+                                    ? 'bg-white text-navy-700'
+                                    : 'bg-surface-muted text-ink-muted'
+                                }
+                              `}
+                            >
+
+                              <Icon
+                                className="h-4 w-4"
+                                strokeWidth={1.75}
+                              />
+
+                            </div>
+
+
+                            <div
+                              className="
+                                min-w-0
+                                flex-1
+                              "
+                            >
+
+                              <p
+                                className="
+                                  tabular
+                                  text-sm
+                                  font-semibold
+                                  tracking-[0.02em]
+                                  text-ink
+                                "
+                              >
+                                {veiculo.placa}
+                              </p>
+
+
+                              <p
+                                className="
+                                  mt-0.5
+                                  truncate
+                                  text-[10px]
+                                  text-ink-muted
+                                "
+                              >
+                                {
+                                  TIPO_VEICULO_LABEL[
+                                    veiculo.tipo as
+                                      keyof typeof TIPO_VEICULO_LABEL
+                                  ] ??
+                                  veiculo.tipo
+                                }
+
+                                {
+                                  veiculo.codigo_frota &&
+                                  (
+                                    ` · Frota ${veiculo.codigo_frota}`
+                                  )
+                                }
+                              </p>
+
+                            </div>
+
+
+                            {
+                              veiculo
+                                .bloqueado_checklist
+                                ? (
+                                    <div
+                                      className="
+                                        flex shrink-0
+                                        items-center
+                                        gap-1
+                                        text-[10px]
+                                        font-semibold
+                                        text-state-danger
+                                      "
+                                    >
+
+                                      <ShieldAlert
+                                        className="h-3.5 w-3.5"
+                                        strokeWidth={1.75}
+                                      />
+
+                                      Bloqueado
+
+                                    </div>
+                                  )
+
+                                : !veiculo
+                                    .checklist_base_concluido
+                                  ? (
+                                      <span
+                                        className="
+                                          shrink-0
+                                          text-[10px]
+                                          font-semibold
+                                          text-state-warn
+                                        "
+                                      >
+                                        Sem base
+                                      </span>
+                                    )
+
+                                  : selecionado
+                                    ? (
+                                        <Check
+                                          className="
+                                            h-4 w-4
+                                            shrink-0
+                                            text-navy-700
+                                          "
+                                          strokeWidth={2}
+                                        />
+                                      )
+
+                                    : null
+                            }
+
+                          </button>
+                        )
+                      }
+                    )
+                  )
+            }
+
+          </div>
+
         </div>
-      )}
 
-      <div className="rounded-3xl bg-slate-200/60 p-4 text-xs leading-relaxed text-slate-500">
-        Este portal é para o conferente interno da Tranziran preencher pelo celular. O motorista não precisa acessar o sistema.
-      </div>
+      </section>
 
-      <Link href="/mobile" className="block text-center text-sm font-bold text-blue-700">Voltar ao início mobile</Link>
+
+      {
+        veiculoSelecionado &&
+        (
+          <section
+            className="
+              overflow-hidden
+              rounded-[9px]
+              border border-line
+              bg-white
+            "
+          >
+
+            <div
+              className="
+                border-b border-line
+                px-4 py-3
+              "
+            >
+
+              <p
+                className="
+                  text-[10px]
+                  font-semibold
+                  uppercase
+                  tracking-[0.08em]
+                  text-ink-faint
+                "
+              >
+                Etapa 2
+              </p>
+
+
+              <h2
+                className="
+                  mt-1
+                  text-sm
+                  font-semibold
+                  text-ink
+                "
+              >
+                Confirmar dados
+              </h2>
+
+            </div>
+
+
+            {
+              veiculoSelecionado
+                .bloqueado_checklist &&
+              (
+                <div
+                  className="
+                    flex items-start
+                    gap-2.5
+                    border-b
+                    border-state-danger/15
+                    bg-state-danger-bg
+                    px-4 py-3
+                  "
+                >
+
+                  <ShieldAlert
+                    className="
+                      mt-0.5
+                      h-4 w-4
+                      shrink-0
+                      text-state-danger
+                    "
+                    strokeWidth={1.75}
+                  />
+
+
+                  <div>
+
+                    <p
+                      className="
+                        text-xs
+                        font-semibold
+                        text-state-danger
+                      "
+                    >
+                      Pendência operacional ativa
+                    </p>
+
+
+                    <p
+                      className="
+                        mt-0.5
+                        text-xs
+                        leading-relaxed
+                        text-state-danger/80
+                      "
+                    >
+                      {
+                        veiculoSelecionado
+                          .bloqueio_motivo ||
+                        'Existe uma ocorrência bloqueante em tratamento.'
+                      }
+                    </p>
+
+                  </div>
+
+                </div>
+              )
+            }
+
+
+            <div
+              className="
+                space-y-4
+                p-4
+              "
+            >
+
+                            <div
+                className="
+                  rounded-[8px]
+                  border border-line
+                  bg-surface-muted
+                  px-3 py-3
+                "
+              >
+
+                <p
+                  className="
+                    text-[10px]
+                    font-semibold
+                    uppercase
+                    tracking-[0.08em]
+                    text-ink-faint
+                  "
+                >
+                  Perfil de checklist
+                </p>
+
+
+                {
+                  carregandoConfiguracao
+                    ? (
+                        <div
+                          className="
+                            mt-2 flex
+                            items-center gap-2
+                            text-xs
+                            text-ink-muted
+                          "
+                        >
+
+                          <Loader2
+                            className="
+                              h-3.5 w-3.5
+                              animate-spin
+                            "
+                          />
+
+                          Carregando configuração...
+
+                        </div>
+                      )
+
+                    : configuracao
+                      ? (
+                          <>
+
+                            <p
+                              className="
+                                mt-1
+                                text-sm
+                                font-semibold
+                                text-ink
+                              "
+                            >
+                              {
+                                configuracao
+                                  .perfil
+                                  .nome
+                              }
+                            </p>
+
+                            <p
+                              className="
+                                mt-0.5
+                                text-[10px]
+                                text-ink-muted
+                              "
+                            >
+                              Periodicidade padrão: {
+                                configuracao
+                                  .perfil
+                                  .intervalo_dias
+                              } dias
+                            </p>
+
+                          </>
+                        )
+
+                      : (
+                          <p
+                            className="
+                              mt-1
+                              text-xs
+                              text-ink-muted
+                            "
+                          >
+                            Selecione um veículo para carregar o perfil.
+                          </p>
+                        )
+                }
+
+              </div>
+
+
+              {
+                configuracao &&
+                (
+                  <>
+
+                    <label className="block">
+
+                      <span
+                        className="
+                          mb-1.5
+                          flex items-center
+                          gap-1.5
+                          text-xs
+                          font-semibold
+                          text-ink-secondary
+                        "
+                      >
+
+                        <ClipboardList
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.75}
+                        />
+
+                        Natureza da inspeção
+
+                      </span>
+
+
+                      <select
+                        value={
+                          natureza
+                        }
+                        onChange={
+                          (
+                            event
+                          ) =>
+                            alterarNatureza(
+                              event
+                                .target
+                                .value as
+                                NaturezaChecklist
+                            )
+                        }
+                        className="
+                          min-h-touch
+                          w-full
+                          rounded-[8px]
+                          border
+                          border-line-strong
+                          bg-white
+                          px-3
+                          text-base
+                          font-medium
+                          text-ink
+                          outline-none
+                          focus:border-navy-700
+                          focus:ring-2
+                          focus:ring-navy-700/10
+                        "
+                      >
+
+                        {
+                          naturezasDisponiveis
+                            .map(
+                              (
+                                item
+                              ) => (
+
+                                <option
+                                  key={
+                                    item
+                                  }
+                                  value={
+                                    item
+                                  }
+                                >
+
+                                  {
+                                    item ===
+                                      'inicial'
+                                      ? 'Inicial'
+
+                                      : item ===
+                                          'periodico'
+                                        ? 'Periódica'
+
+                                        : 'Operacional'
+                                  }
+
+                                </option>
+                              )
+                            )
+                        }
+
+                      </select>
+
+                    </label>
+
+
+                    <label className="block">
+
+                      <span
+                        className="
+                          mb-1.5
+                          flex items-center
+                          gap-1.5
+                          text-xs
+                          font-semibold
+                          text-ink-secondary
+                        "
+                      >
+
+                        <ClipboardList
+                          className="h-3.5 w-3.5"
+                          strokeWidth={1.75}
+                        />
+
+                        Contexto
+
+                      </span>
+
+
+                      <select
+                        value={
+                          contextoId
+                        }
+                        onChange={
+                          (
+                            event
+                          ) =>
+                            setContextoId(
+                              event
+                                .target
+                                .value
+                            )
+                        }
+                        className="
+                          min-h-touch
+                          w-full
+                          rounded-[8px]
+                          border
+                          border-line-strong
+                          bg-white
+                          px-3
+                          text-base
+                          font-medium
+                          text-ink
+                          outline-none
+                          focus:border-navy-700
+                          focus:ring-2
+                          focus:ring-navy-700/10
+                        "
+                      >
+
+                        {
+                          contextosDaNatureza
+                            .map(
+                              (
+                                contexto
+                              ) => (
+
+                                <option
+                                  key={
+                                    contexto
+                                      .contexto_id
+                                  }
+                                  value={
+                                    contexto
+                                      .contexto_id
+                                  }
+                                >
+
+                                  {
+                                    contexto
+                                      .contexto_nome
+                                  }
+
+                                </option>
+                              )
+                            )
+                        }
+
+                      </select>
+
+                    </label>
+
+                  </>
+                )
+              }
+
+
+              <label className="block">
+
+                <span
+                  className="
+                    mb-1.5
+                    flex items-center
+                    gap-1.5
+                    text-xs
+                    font-semibold
+                    text-ink-secondary
+                  "
+                >
+
+                  <UserRound
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.75}
+                  />
+
+                  Motorista
+
+                </span>
+
+
+                <select
+                  value={
+                    motoristaId
+                  }
+                  onChange={
+                    (
+                      event
+                    ) =>
+                      setMotoristaId(
+                        event
+                          .target
+                          .value
+                      )
+                  }
+                  className="
+                    min-h-touch
+                    w-full
+                    rounded-[8px]
+                    border
+                    border-line-strong
+                    bg-white
+                    px-3
+                    text-base
+                    text-ink
+                    outline-none
+                    focus:border-navy-700
+                    focus:ring-2
+                    focus:ring-navy-700/10
+                  "
+                >
+
+                  <option value="">
+                    Sem motorista informado
+                  </option>
+
+
+                  {
+                    motoristas.map(
+                      (
+                        motorista
+                      ) => (
+
+                        <option
+                          key={
+                            motorista.id
+                          }
+                          value={
+                            motorista.id
+                          }
+                        >
+                          {
+                            motorista.nome
+                          }
+                          {' · '}
+                          {
+                            motorista.matricula
+                          }
+                        </option>
+                      )
+                    )
+                  }
+
+                </select>
+
+              </label>
+
+
+              <label className="block">
+
+                <span
+                  className="
+                    mb-1.5
+                    flex items-center
+                    gap-1.5
+                    text-xs
+                    font-semibold
+                    text-ink-secondary
+                  "
+                >
+
+                  <Gauge
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.75}
+                  />
+
+                  KM atual
+
+                </span>
+
+
+                <input
+                  value={
+                    km
+                  }
+                  onChange={
+                    (
+                      event
+                    ) =>
+                      setKm(
+                        event
+                          .target
+                          .value
+                      )
+                  }
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  placeholder="Ex.: 152340"
+                  className="
+                    tabular
+                    min-h-action
+                    w-full
+                    rounded-[8px]
+                    border
+                    border-line-strong
+                    bg-white
+                    px-3
+                    text-lg
+                    font-semibold
+                    text-ink
+                    outline-none
+                    placeholder:text-ink-faint
+                    focus:border-navy-700
+                    focus:ring-2
+                    focus:ring-navy-700/10
+                  "
+                />
+
+              </label>
+
+
+              <button
+                type="button"
+                onClick={
+                  iniciar
+                }
+                disabled={
+                  carregando ||
+                  carregandoConfiguracao ||
+                  !km ||
+                  !configuracao ||
+                  !contextoId
+                }
+                className="
+                  flex min-h-action
+                  w-full
+                  items-center
+                  justify-center
+                  gap-2
+                  rounded-[8px]
+                  bg-navy-800
+                  px-4
+                  text-sm
+                  font-semibold
+                  text-white
+                  transition-colors
+                  active:bg-navy-900
+                  disabled:cursor-not-allowed
+                  disabled:bg-line-strong
+                  disabled:text-ink-muted
+                "
+              >
+
+                {
+                  carregando
+                    ? (
+                        <Loader2
+                          className="
+                            h-4 w-4
+                            animate-spin
+                          "
+                        />
+                      )
+                    : (
+                        <ArrowRight
+                          className="h-4 w-4"
+                          strokeWidth={1.75}
+                        />
+                      )
+                }
+
+
+                {
+                  carregando
+                    ? 'Carregando checklist...'
+                    : 'Começar preenchimento'
+                }
+
+              </button>
+
+            </div>
+
+          </section>
+        )
+      }
+
     </div>
   )
 }
