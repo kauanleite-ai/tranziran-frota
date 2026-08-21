@@ -1,0 +1,1185 @@
+============================================================
+TRZ FROTA - AUDITORIA INTEGRAL P5.6 v2
+MIGRATIONS 031 -> 042
+============================================================
+
+Data:
+21/08/2026 10:06:53
+
+Branch:
+feature/trz-frota-v2-core
+
+============================================================
+DECISAO
+============================================================
+
+APROVADO PARA SUPABASE DE TESTE CONTROLADO
+
+============================================================
+CONTAGEM
+============================================================
+
+PASS:
+172
+
+ALERTAS:
+8
+
+FALHAS:
+0
+
+============================================================
+FALHAS BLOQUEANTES
+============================================================
+
+NENHUMA FALHA BLOQUEANTE.
+
+============================================================
+ALERTAS / HARDENING
+============================================================
+
+- SQL 031 | DROP FUNCTION | Migration remove funcao. Pode ser helper temporario.
+- SQL 032 | BEGIN/COMMIT | Migration nao possui par BEGIN/COMMIT explicito.
+- SQL 033 | BEGIN/COMMIT | Migration nao possui par BEGIN/COMMIT explicito.
+- SQL 034 | BEGIN/COMMIT | Migration nao possui par BEGIN/COMMIT explicito.
+- SQL 034 | DROP FUNCTION | Migration remove funcao. Pode ser helper temporario.
+- SQL 035 | BEGIN/COMMIT | Migration nao possui par BEGIN/COMMIT explicito.
+- Testes | Automacao funcional | package.json nao possui script test. A matriz funcional controlada continuara obrigatoria.
+- SQL Runtime | PostgreSQL real | Ainda nao executado. Sera validado somente no Supabase de TESTE controlado com migrations sequenciais.
+
+============================================================
+HASHES 031 -> 042
+============================================================
+
+031  A8401CA55F1BADAC68564ACBFABE78B8ECF0F58FD28F73BC355BF3640972253E
+032  BC39F566AD43EA06C22D1B4E236D2926C1D2D38709B98B6C0EE5D80EB5694EA9
+033  8CD94A2772995D5C104DFFBD1DD8108C1413FBED8CFD4EECD2601E2898AF8F63
+034  19699536C5DF204D42D11D46AC9D32792C4019405461D486B0CE1830CB32A156
+035  0FA2F330A5C259212119045D71520F484CF350BF624938C7A59BB1FA6D3E868D
+036  BDED9D0E93DCF104FEC375B5C573CE9589F91DB8F69E41CA92F316DF61A2C344
+037  8C80D77910CBAE5C19A405C58716CF6AD13ABFF28052E5EA5B392B4F0FD65D07
+038  2767F10363DD9D762481757434656023ABA371E4E9079CD3D4F116306E03FB05
+039  10C27FC3FA6592CE2A3E4C6DFBF3AF493F7EA4CE635DEF129D3DAA7A6E76EA97
+040  F0EAE254A0235B3B866A7FCC712153AE74321C41E2A953B920ABB463651E5705
+041  2293CD7F7D04303BDAFA5A641E3EDA94F4909A829F382180F4169835743D4536
+042  12724E158032C0097418B6DA0C65831D5B0D8257BEF7C088E963D5BC5CD8DF3F
+
+============================================================
+GIT STATUS
+============================================================
+
+M package-lock.json
+ M package.json
+ M src/app/(authenticated)/auditorias/AuditoriasCliente.tsx
+ M src/app/(authenticated)/checklists/ChecklistsCliente.tsx
+ M src/app/(authenticated)/checklists/novo/NovoChecklistCliente.tsx
+ M src/app/(authenticated)/configuracoes/page.tsx
+ M src/app/(authenticated)/layout.tsx
+ M src/app/(authenticated)/motoristas/MotoristasCliente.tsx
+ M src/app/(authenticated)/ocorrencias/OcorrenciasCliente.tsx
+ M src/app/(authenticated)/veiculos/VeiculosCliente.tsx
+ M src/app/(authenticated)/veiculos/[id]/ProntuarioPainel.tsx
+ M src/app/(authenticated)/veiculos/page.tsx
+ M src/app/globals.css
+ M src/app/login/page.tsx
+ M src/app/mobile/historico/page.tsx
+ M src/app/mobile/layout.tsx
+ M src/app/mobile/page.tsx
+ M src/components/checklists/ChecklistWizard.tsx
+ M src/components/checklists/ItemLinha.tsx
+ M src/components/checklists/StatusSelector.tsx
+ M src/components/layout/Header.tsx
+ M src/components/layout/Sidebar.tsx
+ M src/components/mobile/MobileChecklistClient.tsx
+ M src/components/mobile/MobileChecklistItem.tsx
+ M src/components/mobile/MobileChecklistWizard.tsx
+ M src/components/mobile/MobileHeader.tsx
+ M src/components/mobile/MobileStatusButtons.tsx
+ M src/components/ui/Badge.tsx
+ M src/components/ui/Button.tsx
+ M src/components/ui/Card.tsx
+ M src/components/ui/SearchInput.tsx
+ M src/components/ui/Select.tsx
+ M src/components/ui/StatCard.tsx
+ M src/components/ui/Table.tsx
+ M src/lib/actions/checklists.ts
+ M src/lib/constants.ts
+ M src/proxy.ts
+ M src/types/database.ts
+?? .backup-layout-correto-20260811-130849/
+?? D4C_ANALISE.zip
+?? D4C_ANALISE_COMPLETA.txt
+?? D5_ANALISE.txt
+?? DIAGNOSTICO_M5_DESTINATARIOS.txt
+?? DIAGNOSTICO_R2B_RESUMO.txt
+?? DIAGNOSTICO_R2C2_FINAL.txt
+?? DIAGNOSTICO_R2C2_PRONTUARIO.txt
+?? DIAGNOSTICO_REFOCO_TRZ_FROTA.txt
+?? FECHAMENTO_PRE_TESTES_ANALISE_COMPLETA.txt
+?? LOGIN_ATUAL_TRZ.txt
+?? P55_RECONSTRUCAO_BASE.txt
+?? R3_P2_SNAPSHOT.txt
+?? R3_P3B_SNAPSHOT.txt
+?? R3_P3_SNAPSHOT.txt
+?? R3_P4_SNAPSHOT.txt
+?? R3_P55A_RESULTADO.txt
+?? R3_P55B_RESULTADO.txt
+?? R3_P55C_RESULTADO.txt
+?? R3_P56A_RESULTADO.txt
+?? R3_P56B_RESULTADO.txt
+?? R3_P56C_RESULTADO.txt
+?? R3_P56D10_RESULTADO.txt
+?? R3_P56D1_RESULTADO.txt
+?? R3_P56D2_RESULTADO.txt
+?? R3_P56D3A_RESULTADO.txt
+?? R3_P56D3B_RESULTADO.txt
+?? R3_P56D4A_RESULTADO.txt
+?? R3_P56D4B_V4_RESULTADO.txt
+?? R3_P56D4C_RESULTADO.txt
+?? R3_P56D5A_RESULTADO.txt
+?? R3_P56D7_V2_RESULTADO.txt
+?? R3_P56D8_RESULTADO.txt
+?? R3_P56D9_RESULTADO.txt
+?? R3_P56_D5B_V2_RESULTADO.txt
+?? R3_P56_D5C_V3_RESULTADO.txt
+?? R3_P5_SNAPSHOT.txt
+?? R3_P6_SNAPSHOT.txt
+?? RECUPERACAO_P55A_POWERSHELL.txt
+?? m4-diagnostico-focado.txt
+?? public/models/
+?? src/app/(authenticated)/abastecimento/
+?? src/app/(authenticated)/borracharia/
+?? src/app/(authenticated)/configuracoes/notificacoes/
+?? src/app/(authenticated)/configuracoes/perfis-checklist/
+?? src/app/(authenticated)/configuracoes/usuarios/
+?? src/app/(authenticated)/frota/
+?? src/app/(authenticated)/lavagem/
+?? src/app/(authenticated)/manutencao-carretas/
+?? src/app/(authenticated)/manutencao/
+?? src/app/(authenticated)/os/
+?? src/app/(authenticated)/rastreamento/
+?? src/app/(authenticated)/registro-vida/
+?? src/app/api/
+?? src/app/mobile/checklists/finalizado/
+?? src/app/mobile/checklists/page.tsx
+?? src/app/mobile/custodia/
+?? src/app/mobile/ocorrencias/
+?? src/app/mobile/perfil/
+?? src/components/checklists/ChecklistAvariasVisual.tsx
+?? src/components/checklists/ChecklistDocumentoCentralCard.tsx
+?? src/components/checklists/PneuDetalhamento.tsx
+?? src/components/login/
+?? src/components/manutencao/
+?? src/components/mobile/MobileChecklistBasePhotos.tsx
+?? src/components/mobile/MobileChecklistProfileIntro.tsx
+?? src/components/mobile/MobileCustodiaRetornoClient.tsx
+?? src/components/mobile/MobileCustodiaSaidaClient.tsx
+?? src/components/mobile/MobileCustodiaTransferenciaClient.tsx
+?? src/components/mobile/MobileSignOutButton.tsx
+?? src/components/operacional/
+?? src/components/rotinas/
+?? src/components/system/
+?? src/lib/actions/checklist-base.ts
+?? src/lib/actions/checklists.ts.backup-chave-m4-20260814-103712
+?? src/lib/actions/custodia-retorno.ts
+?? src/lib/actions/custodia-saida.ts
+?? src/lib/actions/custodia-transferencia.ts
+?? src/lib/actions/custodias.ts
+?? src/lib/actions/fila-operacional.ts
+?? src/lib/actions/manutencao-catalogo.ts
+?? src/lib/actions/manutencao-nova-os.ts
+?? src/lib/actions/manutencao.ts
+?? src/lib/actions/notificacoes.ts
+?? src/lib/actions/notificacoes.ts.backup-prefer-const-20260814-135355
+?? src/lib/actions/os-operacional.ts
+?? src/lib/actions/perfis-checklist.ts
+?? src/lib/actions/registro-vida.ts
+?? src/lib/actions/revisoes.ts
+?? src/lib/actions/rotinas.ts
+?? src/lib/actions/setores-operacionais.ts
+?? src/lib/actions/usuarios-acessos.ts
+?? src/lib/auth/
+?? src/lib/checklist-avarias.ts
+?? src/lib/email/os.ts
+?? src/lib/registro-vida/
+?? src/types/checklist-defeitos.ts
+?? src/types/checklist-documentos.ts
+?? src/types/manutencao-catalogo.ts
+?? src/types/manutencao-os.ts
+?? src/types/manutencao.ts
+?? src/types/notificacoes.ts
+?? src/types/os-operacional.ts
+?? supabase/migrations/017_hierarquia_usuarios_v2.sql
+?? supabase/migrations/018_manutencao_os_v1.sql
+?? supabase/migrations/019_catalogo_manutencao.sql
+?? supabase/migrations/020_nova_os_v2.sql
+?? supabase/migrations/021_checklist_catalogo_manutencao.sql
+?? supabase/migrations/022_checklist_resposta_defeitos.sql
+?? supabase/migrations/023_checklist_v2_reestruturado.sql
+?? supabase/migrations/024_checklist_roteamento_os.sql
+?? supabase/migrations/025_notificacoes_os.sql
+?? supabase/migrations/026_corrigir_tipo_resposta_roteamento.sql
+?? supabase/migrations/027_reposicionamento_operacional_rastreamento.sql
+?? supabase/migrations/028_destinatarios_oficiais_os.sql
+?? supabase/migrations/029_os_tratativa_universal.sql
+?? supabase/migrations/030_frota_acompanhamento_os.sql
+?? supabase/migrations/031_p55_checklist_continuo.sql
+?? supabase/migrations/032_rotinas_custodia.sql
+?? supabase/migrations/033_planos_revisao_km.sql
+?? supabase/migrations/034_checklists_base_perfis.sql
+?? supabase/migrations/035_marco_inicial_rotinas.sql
+?? supabase/migrations/036_custodia_baseline_saida.sql
+?? supabase/migrations/037_custodia_retorno_comparativo.sql
+?? supabase/migrations/038_custodia_transferencia_baseline.sql
+?? supabase/migrations/039_fila_operacional_rotinas.sql
+?? supabase/migrations/040_configuracao_perfis_checklist.sql
+?? supabase/migrations/041_checklist_documentos_central.sql
+?? supabase/migrations/042_checklist_avarias_visuais.sql
+
+============================================================
+RESULTADO COMPLETO
+============================================================
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 031
+Detalhe: 031_p55_checklist_continuo.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 032
+Detalhe: 032_rotinas_custodia.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 033
+Detalhe: 033_planos_revisao_km.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 034
+Detalhe: 034_checklists_base_perfis.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 035
+Detalhe: 035_marco_inicial_rotinas.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 036
+Detalhe: 036_custodia_baseline_saida.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 037
+Detalhe: 037_custodia_retorno_comparativo.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 038
+Detalhe: 038_custodia_transferencia_baseline.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 039
+Detalhe: 039_fila_operacional_rotinas.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 040
+Detalhe: 040_configuracao_perfis_checklist.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 041
+Detalhe: 041_checklist_documentos_central.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Migration 042
+Detalhe: 042_checklist_avarias_visuais.sql
+
+[PASS]
+Categoria: Migrations
+Teste: Sequencia 031-042
+Detalhe: As 12 migrations foram localizadas.
+
+[PASS]
+Categoria: Integridade
+Teste: SHA256 migration 031
+Detalhe: Hash historico confirmado.
+
+[PASS]
+Categoria: Integridade
+Teste: SHA256 migration 032
+Detalhe: Hash historico confirmado.
+
+[PASS]
+Categoria: Integridade
+Teste: SHA256 migration 033
+Detalhe: Hash historico confirmado.
+
+[PASS]
+Categoria: Integridade
+Teste: SHA256 migration 034
+Detalhe: Hash historico confirmado.
+
+[PASS]
+Categoria: Integridade
+Teste: SHA256 migration 035
+Detalhe: Hash historico confirmado.
+
+[PASS]
+Categoria: Migration 031
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 032
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 033
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 034
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 035
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 036
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 037
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 038
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 039
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 040
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 041
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Migration 042
+Teste: Estrutura esperada
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Perfis
+Teste: Quatro perfis explicitos
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Templates
+Teste: Quatro registros oficiais
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Checklist
+Teste: Naturezas
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: D10
+Teste: Perfis permitidos
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: D10
+Teste: Sem inferencia por fabricante/modelo/placa
+Detalhe: Nenhuma inferencia automatica localizada.
+
+[PASS]
+Categoria: D10
+Teste: Troca de perfil invalida base e reconcilia rotinas
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: D5-B
+Teste: Checklist nao grava documento
+Detalhe: Migration 041 nao insere documentos na Central.
+
+[PASS]
+Categoria: D5-B
+Teste: Adesivo ANTT permanece inspecao fisica
+Detalhe: Adesivo ANTT nao esta na regra documental.
+
+[PASS]
+Categoria: D5-B
+Teste: Sem resposta manual + snapshot
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: D5-C
+Teste: Avaria nao vira OK/NOK
+Detalhe: Nenhum INSERT em checklist_respostas.
+
+[PASS]
+Categoria: D5-C
+Teste: Avaria nao cria OS/ocorrencia automaticamente
+Detalhe: Nenhum INSERT automatico em OS/ocorrencia.
+
+[PASS]
+Categoria: D5-C
+Teste: Zonas do mapa visual
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: D5-C
+Teste: Tipos de avaria
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: SQL 031
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 031
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[ALERTA]
+Categoria: SQL 031
+Teste: DROP FUNCTION
+Detalhe: Migration remove funcao. Pode ser helper temporario.
+
+[PASS]
+Categoria: SQL 031
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[ALERTA]
+Categoria: SQL 032
+Teste: BEGIN/COMMIT
+Detalhe: Migration nao possui par BEGIN/COMMIT explicito.
+
+[PASS]
+Categoria: SQL 032
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 032
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[ALERTA]
+Categoria: SQL 033
+Teste: BEGIN/COMMIT
+Detalhe: Migration nao possui par BEGIN/COMMIT explicito.
+
+[PASS]
+Categoria: SQL 033
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 033
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[ALERTA]
+Categoria: SQL 034
+Teste: BEGIN/COMMIT
+Detalhe: Migration nao possui par BEGIN/COMMIT explicito.
+
+[PASS]
+Categoria: SQL 034
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[ALERTA]
+Categoria: SQL 034
+Teste: DROP FUNCTION
+Detalhe: Migration remove funcao. Pode ser helper temporario.
+
+[PASS]
+Categoria: SQL 034
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[ALERTA]
+Categoria: SQL 035
+Teste: BEGIN/COMMIT
+Detalhe: Migration nao possui par BEGIN/COMMIT explicito.
+
+[PASS]
+Categoria: SQL 035
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 035
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 036
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 036
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 036
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 037
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 037
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 037
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 038
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 038
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 038
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 039
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 039
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 039
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 040
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 040
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 040
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 041
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 041
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 041
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: SQL 042
+Teste: BEGIN/COMMIT
+Detalhe: Migration possui transacao explicita.
+
+[PASS]
+Categoria: SQL 042
+Teste: Operador ->>
+Detalhe: Nenhum operador ->> quebrado.
+
+[PASS]
+Categoria: SQL 042
+Teste: Dollar quotes
+Detalhe: Marcadores dollar-quote aparecem em pares.
+
+[PASS]
+Categoria: Seguranca 031
+Teste: SECURITY DEFINER + search_path
+Detalhe: 19 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 032
+Teste: SECURITY DEFINER + search_path
+Detalhe: 9 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 033
+Teste: SECURITY DEFINER + search_path
+Detalhe: 3 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 034
+Teste: SECURITY DEFINER + search_path
+Detalhe: 3 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 035
+Teste: SECURITY DEFINER + search_path
+Detalhe: 1 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 036
+Teste: SECURITY DEFINER + search_path
+Detalhe: 2 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 037
+Teste: SECURITY DEFINER + search_path
+Detalhe: 3 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 038
+Teste: SECURITY DEFINER + search_path
+Detalhe: 4 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 039
+Teste: SECURITY DEFINER + search_path
+Detalhe: 1 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 040
+Teste: SECURITY DEFINER + search_path
+Detalhe: 2 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 041
+Teste: SECURITY DEFINER + search_path
+Detalhe: 4 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: Seguranca 042
+Teste: SECURITY DEFINER + search_path
+Detalhe: 2 ocorrencia(s) com search_path protegido.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_avaria_visual_fotos
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_avarias_resumo
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_avarias_visuais
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_contextos
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_documentos_snapshot
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_fotos_base
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_item_documento_regras
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_item_foto_politicas
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_pendencias_herdadas
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_perfil_contextos
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_perfil_foto_slots
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: checklist_perfis
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: ciclos_custodia
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: custodia_baselines
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: custodia_divergencias
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: custodia_movimentacoes
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: planos_revisao_km
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: rotina_execucoes
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: rotinas_preventivas
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: rotinas_veiculo
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: veiculo_checklist_perfil_historico
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: veiculo_km_historico
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RLS
+Teste: veiculo_plano_revisao
+Detalhe: ENABLE ROW LEVEL SECURITY localizado.
+
+[PASS]
+Categoria: RPC
+Teste: Chamadas TS/TSX
+Detalhe: 29 RPC(s) chamadas no codigo possuem definicao local.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\actions\checklists.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\actions\rotinas.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\actions\custodias.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\actions\revisoes.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\actions\fila-operacional.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\actions\perfis-checklist.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\rotinas\RotinaModuloClient.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\rotinas\FilaOperacionalModulo.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\rotinas\RotinaModuloComFila.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\checklists\ChecklistDocumentoCentralCard.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\types\checklist-documentos.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\lib\checklist-avarias.ts
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\checklists\ChecklistAvariasVisual.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\mobile\MobileChecklistWizard.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\mobile\MobileChecklistItem.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\components\checklists\ChecklistWizard.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\app\(authenticated)\configuracoes\perfis-checklist\page.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Arquivos
+Teste: src\app\(authenticated)\configuracoes\perfis-checklist\PerfisChecklistCliente.tsx
+Detalhe: Arquivo localizado.
+
+[PASS]
+Categoria: Checklist
+Teste: Integracao estrutural D5-B / D5-C / OS
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Checklist
+Teste: Veiculo sem perfil
+Detalhe: Bloqueio sem perfil explicito localizado.
+
+[PASS]
+Categoria: Mobile
+Teste: D5-B + D5-C
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Mobile
+Teste: NC nao chamada de Avaria
+Detalhe: totalAvarias nao existe mais.
+
+[PASS]
+Categoria: Desktop
+Teste: D5-B + D5-C
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Fotos
+Teste: Fotos iniciais + NC
+Detalhe: Todos os elementos esperados foram localizados.
+
+[PASS]
+Categoria: Rotinas
+Teste: Rotina vencida nao bloqueia
+Detalhe: Principio localizado.
+
+[PASS]
+Categoria: Revisoes
+Teste: Revisao vencida nao bloqueia
+Detalhe: Principio localizado.
+
+[PASS]
+Categoria: Segredos
+Teste: Service role no browser
+Detalhe: Nenhuma referencia a service role em componente 'use client'.
+
+[PASS]
+Categoria: Git
+Teste: git diff --check
+Detalhe: Comando concluido com exit code 0.
+
+[PASS]
+Categoria: TypeScript
+Teste: npx tsc --noEmit
+Detalhe: Comando concluido com exit code 0.
+
+[PASS]
+Categoria: Lint
+Teste: npm run lint
+Detalhe: Comando concluido com exit code 0.
+
+[PASS]
+Categoria: Build
+Teste: npm run build
+Detalhe: Comando concluido com exit code 0.
+
+[ALERTA]
+Categoria: Testes
+Teste: Automacao funcional
+Detalhe: package.json nao possui script test. A matriz funcional controlada continuara obrigatoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 031
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 032
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 033
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 034
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 035
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 036
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 037
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 038
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 039
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 040
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 041
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: Migration 042
+Detalhe: Migration nao foi alterada durante a auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\actions\checklists.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\checklist-avarias.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\checklists\ChecklistWizard.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\rotinas\RotinaModuloClient.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\actions\fila-operacional.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\actions\revisoes.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\mobile\MobileChecklistItem.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\rotinas\FilaOperacionalModulo.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\rotinas\RotinaModuloComFila.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\mobile\MobileChecklistWizard.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\types\checklist-documentos.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\actions\rotinas.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\checklists\ChecklistDocumentoCentralCard.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\components\checklists\ChecklistAvariasVisual.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\app\(authenticated)\configuracoes\perfis-checklist\PerfisChecklistCliente.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\app\(authenticated)\configuracoes\perfis-checklist\page.tsx
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\actions\custodias.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[PASS]
+Categoria: Integridade final
+Teste: src\lib\actions\perfis-checklist.ts
+Detalhe: Arquivo nao foi alterado pela auditoria.
+
+[ALERTA]
+Categoria: SQL Runtime
+Teste: PostgreSQL real
+Detalhe: Ainda nao executado. Sera validado somente no Supabase de TESTE controlado com migrations sequenciais.
+
+
+============================================================
+AINDA PENDENTE DE TESTE REAL
+============================================================
+
+1. Aplicar migrations 031 -> 042 sequencialmente em banco TESTE.
+2. Validar sintaxe/dependencias PostgreSQL em runtime.
+3. Checklist inicial Cavalo.
+4. Checklist inicial P4.
+5. Checklist inicial Gol.
+6. Checklist inicial Fiorino.
+7. Checklist periodico.
+8. Checklist operacional.
+9. Foto obrigatoria NC.
+10. Pendencia herdada.
+11. NC -> OS.
+12. Saida -> custodia -> baseline.
+13. Transferencia -> baseline N+1.
+14. Retorno sem alteracoes.
+15. Retorno com divergencia.
+16. KM Gol/Fiorino.
+17. KM Cavalo.
+18. Revisoes.
+19. Rotinas.
+20. Central de Documentos.
+21. Mapa visual de avarias.
+22. Troca explicita de perfil.
+23. Filas operacionais.
+
+============================================================
+AMBIENTES
+============================================================
+
+Supabase remoto:
+NAO ALTERADO POR ESTA AUDITORIA.
+
+Producao:
+NAO ALTERADA.
+
+Servidor:
+NAO ENVOLVIDO.
+
+============================================================

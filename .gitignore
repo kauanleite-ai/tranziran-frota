@@ -43,3 +43,17 @@ next-env.d.ts
 
 # Supabase CLI local state
 /supabase/.temp/
+
+# Local development and audit artifacts
+/.backup-*/
+*.backup-*
+/*_SNAPSHOT.txt
+/*_RESULTADO.txt
+/*_ANALISE*.txt
+/DIAGNOSTICO_*.txt
+/FECHAMENTO_*.txt
+/LOGIN_ATUAL_*.txt
+/P55_RECONSTRUCAO_BASE.txt
+/RECUPERACAO_*.txt
+/m4-diagnostico-focado.txt
+/D4C_ANALISE.zip
