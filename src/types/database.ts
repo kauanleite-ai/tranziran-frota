@@ -13,7 +13,15 @@ export type Json =
   | Json[]
 
 // ---- ENUMS ----
-export type PerfilUsuario = 'admin' | 'frota' | 'motorista' | 'manutencao' | 'gestor' | 'auditor'
+export type PerfilUsuario =
+  | 'admin'
+  | 'frota'
+  | 'motorista'
+  | 'manutencao'
+  | 'gestor'
+  | 'auditor'
+  | 'diretoria'
+  | 'coordenador'
 export type StatusVeiculo = 'ativo' | 'inativo' | 'manutencao' | 'vendido'
 export type StatusOperacionalVeiculo =
   | 'aguardando_avaliacao'

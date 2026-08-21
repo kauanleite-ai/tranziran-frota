@@ -1,8 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_ROUTES = ['/login', '/auth/callback', '/manutencao/ocorrencias']
-const MOBILE_ONLY_PROFILES = ['motorista', 'conferente']
+const PUBLIC_ROUTES = ['/login', '/manutencao/ocorrencias']
+const MOBILE_ONLY_PROFILES = ['motorista']
 const ADMIN_ALLOWED_PROFILES = ['admin', 'frota', 'gestor', 'auditor', 'manutencao']
 
 function isPublicRoute(pathname: string) {
@@ -95,7 +95,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url)
   }
 
-  // Usuário de campo/conferente não deve acessar o painel administrativo.
+  // Usuário de campo não deve acessar o painel administrativo.
   if (isMobileOnly && !isMobileRoute(pathname)) {
     const url = request.nextUrl.clone()
     url.pathname = '/mobile'

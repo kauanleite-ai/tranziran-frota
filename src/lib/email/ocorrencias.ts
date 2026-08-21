@@ -1,4 +1,9 @@
 import 'server-only'
+import { getAppUrl } from '@/lib/app-url'
+import {
+  EMAIL_SANDBOX_MESSAGE,
+  emailSandboxAtivo,
+} from '@/lib/email/safety'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 const STATUS_BLOQUEIO = {
@@ -11,12 +16,6 @@ type EmailSendResult = {
   provider: 'smtp' | 'resend' | null
   providerId: string | null
   erro: string | null
-}
-
-function appUrl() {
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '')
-  if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
-  return 'http://localhost:3000'
 }
 
 function destinatariosManutencao() {
@@ -135,6 +134,15 @@ async function enviarEmailManutencao({
   subject: string
   html: string
 }): Promise<EmailSendResult> {
+  if (emailSandboxAtivo()) {
+    return {
+      emailStatus: 'pendente_configuracao',
+      provider: null,
+      providerId: null,
+      erro: EMAIL_SANDBOX_MESSAGE,
+    }
+  }
+
   if (!to.length || !process.env.EMAIL_FROM) {
     return {
       emailStatus: 'pendente_configuracao',
@@ -231,8 +239,8 @@ export async function encaminharOcorrenciaParaManutencao(ocorrenciaId: string) {
   const origem = checklist ?? auditoria
   const motorista = origem?.motoristas
 
-  const linkOcorrencia = `${appUrl()}/ocorrencias/${ocorrenciaId}`
-  const linkManutencao = `${appUrl()}/manutencao/ocorrencias/${token}`
+  const linkOcorrencia = `${getAppUrl()}/ocorrencias/${ocorrenciaId}`
+  const linkManutencao = `${getAppUrl()}/manutencao/ocorrencias/${token}`
 
   const assunto = `[OC-${ocorrencia.numero}] Não conformidade — Veículo ${veiculo?.placa ?? 'não informado'}`
   const corpoHtml = `
@@ -256,7 +264,9 @@ export async function encaminharOcorrenciaParaManutencao(ocorrenciaId: string) {
     </div>
   `
 
-  const destinatarios = destinatariosManutencao()
+  const destinatarios = emailSandboxAtivo()
+    ? []
+    : destinatariosManutencao()
   const envio = await enviarEmailManutencao({
     to: destinatarios,
     subject: assunto,

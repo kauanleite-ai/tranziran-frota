@@ -46,10 +46,8 @@ export default async function MobilePerfilPage() {
       (letra: string) => letra.toUpperCase()
     )
 
-  const podeAbrirDesktop = ![
-    'motorista',
-    'conferente',
-  ].includes(perfilCodigo)
+  const podeAbrirDesktop =
+    perfilCodigo !== 'motorista'
 
   return (
     <MobileShell>

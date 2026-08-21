@@ -17,7 +17,7 @@ export default async function Home() {
     .eq('user_id', user.id)
     .maybeSingle()
 
-  if (perfil?.perfil === 'motorista' || perfil?.perfil === 'conferente') {
+  if (perfil?.perfil === 'motorista') {
     redirect('/mobile')
   }
 

@@ -2,6 +2,11 @@ import 'server-only'
 
 import nodemailer from 'nodemailer'
 
+import { getAppUrl } from '@/lib/app-url'
+import {
+  EMAIL_SANDBOX_MESSAGE,
+  emailSandboxAtivo,
+} from '@/lib/email/safety'
 import {
   createAdminClient,
 } from '@/lib/supabase/admin'
@@ -1401,15 +1406,7 @@ async function notificarOSCriada(
 
 
     const appUrl =
-      (
-        process.env
-          .NEXT_PUBLIC_APP_URL ??
-        'https://tranziran-frota.vercel.app'
-      )
-        .replace(
-          /\/+$/,
-          ''
-        )
+      getAppUrl()
 
 
     const linkSistema =
@@ -1617,6 +1614,84 @@ async function notificarOSCriada(
 
       </div>
     `
+
+
+    if (
+      emailSandboxAtivo()
+    ) {
+      await supabase
+        .from(
+          'notificacao_envios'
+        )
+        .upsert(
+          {
+            ordem_id:
+              ordem.id,
+
+            checklist_id:
+              ordem.checklist_id,
+
+            modulo_id:
+              ordem.modulo_id,
+
+            evento:
+              EVENTO_OS_CRIADA,
+
+            assunto,
+
+            destinatarios:
+              [],
+
+            cc:
+              [],
+
+            status:
+              'ignorado_regra',
+
+            tentativas:
+              tentativa,
+
+            message_id:
+              null,
+
+            erro:
+              null,
+
+            metadata: {
+              modulo_codigo:
+                modulo.codigo,
+
+              empresa_id:
+                veiculo.empresa_id,
+
+              unidade_id:
+                veiculo.unidade_id,
+
+              motivo:
+                EMAIL_SANDBOX_MESSAGE,
+            },
+          },
+          {
+            onConflict:
+              'ordem_id,evento',
+          }
+        )
+
+
+      return {
+        ordemId:
+          ordem.id,
+
+        status:
+          'ignorado_regra',
+
+        destinatarios:
+          [],
+
+        erro:
+          EMAIL_SANDBOX_MESSAGE,
+      }
+    }
 
 
     /*

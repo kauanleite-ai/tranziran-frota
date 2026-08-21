@@ -3,6 +3,11 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { INTERVALO_AUDITORIA_DIAS } from '@/lib/constants'
+import { getAppUrl } from '@/lib/app-url'
+import {
+  EMAIL_SANDBOX_MESSAGE,
+  emailSandboxAtivo,
+} from '@/lib/email/safety'
 import nodemailer from 'nodemailer'
 import { randomUUID } from 'crypto'
 
@@ -310,6 +315,13 @@ async function enviarEmailSMTP({
   subject: string
   html: string
 }) {
+  if (emailSandboxAtivo()) {
+    return {
+      messageId: null,
+      sandbox: true,
+    }
+  }
+
   const smtpUser = process.env.SMTP_USER
   const smtpPass = normalizarSenhaSMTP(process.env.SMTP_PASS)
 
@@ -334,7 +346,10 @@ async function enviarEmailSMTP({
     html,
   })
 
-  return result
+  return {
+    messageId: result.messageId ?? null,
+    sandbox: false,
+  }
 }
 
 async function encaminharOcorrenciaParaManutencaoSeguro(
@@ -383,12 +398,16 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
   const fotos = await buscarFotosDaOcorrencia(supabase, ocorrencia)
   const linksFotos = await gerarLinksFotos(supabase, fotos)
 
-  const destinatarios = (process.env.MANUTENCAO_EMAILS || '')
+  const destinatariosConfigurados = (process.env.MANUTENCAO_EMAILS || '')
     .split(',')
     .map((email) => email.trim())
     .filter(Boolean)
 
-  if (destinatarios.length === 0) {
+  const destinatarios = emailSandboxAtivo()
+    ? []
+    : destinatariosConfigurados
+
+  if (!emailSandboxAtivo() && destinatarios.length === 0) {
     await supabase
       .from('ocorrencias')
       .update({
@@ -401,8 +420,7 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
   }
 
   const token = ocorrencia.token_manutencao || randomUUID()
-  const appUrl =
-    process.env.NEXT_PUBLIC_APP_URL || 'https://tranziran-frota.vercel.app'
+  const appUrl = getAppUrl()
 
   const linkDevolutiva = `${appUrl}/manutencao/ocorrencias/${token}`
   const linkOcorrencia = `${appUrl}/ocorrencias/${ocorrencia.id}`
@@ -494,6 +512,7 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
     })
 
     const agora = new Date().toISOString()
+    const sandbox = resultado.sandbox
 
     await supabase
       .from('ocorrencias')
@@ -501,10 +520,10 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
         status: 'aguardando_manutencao',
         status_tratativa: 'encaminhado_manutencao',
         token_manutencao: token,
-        email_status: 'enviado',
-        email_erro: null,
+        email_status: sandbox ? 'pendente_configuracao' : 'enviado',
+        email_erro: sandbox ? EMAIL_SANDBOX_MESSAGE : null,
         email_destinatarios: destinatarios.join(','),
-        email_enviado_em: agora,
+        email_enviado_em: sandbox ? null : agora,
         protocolo_email: resultado.messageId ?? null,
         data_encaminhado_manutencao: agora,
       })
@@ -514,7 +533,9 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
       ocorrencia_id: ocorrenciaId,
       status_anterior: ocorrencia.status as never,
       status_novo: 'aguardando_manutencao' as never,
-      observacao: `Ocorrência encaminhada para manutenção por e-mail. Destinatários: ${destinatarios.join(', ')}`,
+      observacao: sandbox
+        ? 'Ocorrência encaminhada para manutenção em modo sandbox, sem envio externo.'
+        : `Ocorrência encaminhada para manutenção por e-mail. Destinatários: ${destinatarios.join(', ')}`,
       feito_por: null,
     })
 
@@ -533,6 +554,7 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
     return {
       ok: true,
       messageId: resultado.messageId,
+      sandbox,
     }
   } catch (erro) {
     const mensagem = erro instanceof Error ? erro.message : String(erro)

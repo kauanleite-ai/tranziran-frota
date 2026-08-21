@@ -99,9 +99,7 @@ export default async function AuthenticatedLayout({
 
   const perfilOperacional =
     perfil?.perfil ===
-      'motorista' ||
-    perfil?.perfil ===
-      'conferente'
+      'motorista'
 
 
   if (

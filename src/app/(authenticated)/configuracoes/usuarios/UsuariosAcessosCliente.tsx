@@ -76,9 +76,6 @@ const PERFIL_LABEL: Record<
 
   auditor:
     'Auditor · legado',
-
-  conferente:
-    'Conferente · legado',
 }
 
 function permissoesIniciais(

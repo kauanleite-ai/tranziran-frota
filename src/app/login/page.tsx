@@ -63,10 +63,7 @@ export default function LoginPage() {
         .eq('user_id', userId)
         .maybeSingle()
 
-      if (
-        perfil?.perfil === 'motorista' ||
-        perfil?.perfil === 'conferente'
-      ) {
+      if (perfil?.perfil === 'motorista') {
         router.push('/mobile')
         router.refresh()
         return
