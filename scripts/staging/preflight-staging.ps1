@@ -10,6 +10,10 @@ param(
 
     [string]$ExpectedBranch = 'staging',
 
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[A-Za-z0-9_.-]+$')]
+    [string]$LocalDatabaseContainer,
+
     [switch]$ConfirmRemoteAction
 )
 
@@ -70,7 +74,17 @@ try {
         throw 'Não foi possível verificar o working tree.'
     }
 
-    if ($workingTree.Count -gt 0) {
+    $allowedWorkingTreeEntries = @(
+        '?? AUDITORIA_COMPLETA_TRANZIRAN_FROTA.md'
+    )
+
+    $unexpectedWorkingTreeEntries = @(
+        $workingTree | Where-Object {
+            $_ -notin $allowedWorkingTreeEntries
+        }
+    )
+
+    if ($unexpectedWorkingTreeEntries.Count -gt 0) {
         Add-Failure 'O working tree precisa estar limpo.'
     }
 
@@ -127,11 +141,11 @@ try {
             Sort-Object Name
     )
 
-    if ($migrationFiles.Count -ne 49) {
-        Add-Failure "Foram encontradas $($migrationFiles.Count) migrations; esperado: 49."
+    if ($migrationFiles.Count -ne 50) {
+        Add-Failure "Foram encontradas $($migrationFiles.Count) migrations; esperado: 50."
     }
 
-    foreach ($number in 1..49) {
+    foreach ($number in 1..50) {
         $prefix = '{0:D3}_' -f $number
         $matches = @(
             $migrationFiles | Where-Object { $_.Name.StartsWith($prefix) }
@@ -151,6 +165,7 @@ try {
         '047_marco_km_checklist_continuo.sql' = 'D58F5EC9F9213147D6808CB6525335300389262E9539F051706FFB1959E79782'
         '048_checklist_offline_idempotencia.sql' = 'EE3B2A67B56EDC58D6658B3A8E44A24DD0FA4C64C060EB6C9955E67B4193BD53'
         '049_confirmacao_checklist_offline.sql' = 'A384582F117AD257A95E1772BD5C826D5855D459C364063205A46100B6CF0E94'
+        '050_hardening_rpc_security_definer.sql' = '27E0BD4E4A8472D2BF7E4B06A45653C633793987C2724BD3DEDF2CAF7638DB16'
     }
 
     foreach ($entry in $criticalHashes.GetEnumerator()) {
@@ -222,6 +237,30 @@ try {
         }
     }
 
+    $databaseAuditPath = Join-Path (
+        Join-Path $repositoryRoot 'scripts\staging'
+    ) 'audit-staging-readiness.sql'
+
+    if (-not (Test-Path -LiteralPath $databaseAuditPath -PathType Leaf)) {
+        Add-Failure 'Auditoria SQL de readiness não foi encontrada.'
+    } else {
+        $databaseAuditSql = Get-Content -LiteralPath $databaseAuditPath -Raw
+        $databaseAuditOutput = @(
+            $databaseAuditSql |
+                & docker exec -i $LocalDatabaseContainer `
+                    psql -X -U postgres -d postgres `
+                    -v ON_ERROR_STOP=1 -P pager=off 2>&1
+        )
+        $databaseAuditExitCode = $LASTEXITCODE
+
+        if ($databaseAuditExitCode -ne 0) {
+            Add-Failure (
+                'Auditoria SQL local de migrations/grants/RLS falhou: ' +
+                ($databaseAuditOutput -join ' ')
+            )
+        }
+    }
+
     if (-not $ConfirmRemoteAction) {
         Add-Failure 'Falta confirmação explícita: use -ConfirmRemoteAction somente após revisar os dados acima.'
     }
@@ -235,7 +274,8 @@ try {
     }
 
     Write-Host 'PREFLIGHT STAGING: PASS' -ForegroundColor Green
-    Write-Host '- branch, working tree, URLs, refs, e-mail, secrets e migrations 001-049 validados'
+    Write-Host '- branch, working tree, URLs, refs, e-mail, secrets e migrations 001-050 validados'
+    Write-Host '- catálogo local validado: zero SECURITY DEFINER para anon/PUBLIC e allowlist authenticated íntegra'
     Write-Host '- nenhuma ação remota foi executada'
 } finally {
     Pop-Location

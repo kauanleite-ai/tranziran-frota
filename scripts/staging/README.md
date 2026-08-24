@@ -11,7 +11,7 @@ Este diretório é **STAGING_ONLY**. Nenhum arquivo daqui deve ser executado con
 
 ## Preflight
 
-O `preflight-staging.ps1` é somente leitura: ele não autentica, não vincula projetos, não aplica migrations e não chama serviços remotos.
+O `preflight-staging.ps1` é somente leitura: ele não autentica, não vincula projetos, não aplica migrations e não chama serviços remotos. O script exige uma stack Supabase local já reconstruída para auditar o catálogo PostgreSQL real.
 
 Antes de qualquer ação remota futura, configure no processo local, sem gravar secrets no repositório:
 
@@ -25,6 +25,7 @@ Execute informando os dois project refs. O script falhará se os refs forem igua
 .\scripts\staging\preflight-staging.ps1 `
   -StagingProjectRef '<STAGING_PROJECT_REF>' `
   -ProductionProjectRef '<PRODUCTION_PROJECT_REF>' `
+  -LocalDatabaseContainer 'supabase_db_tranziran-frota-p56-dbtest' `
   -ConfirmRemoteAction
 ```
 
@@ -58,7 +59,7 @@ Crie futuramente, pela **Admin API do Supabase staging**, os seguintes usuários
 | `diretoria` | `diretoria.t4@example.invalid` |
 | `coordenador` | `coordenador.t4@example.invalid` |
 
-O perfil operacional solicitado como “operador” corresponde ao enum real `frota`. O perfil `conferente` não existe no schema 001–049 e não deve ser criado.
+O perfil operacional solicitado como “operador” corresponde ao enum real `frota`. O perfil `conferente` não existe no schema 001–050 e não deve ser criado.
 
 ## Fixtures
 
@@ -108,9 +109,16 @@ A migration 011 cria e configura todos os buckets esperados:
 
 Upload e leitura exigem `authenticated`; deleção exige perfil `admin`. Em staging, apenas confirme que o limite global do Storage é pelo menos 10 MiB. Não crie buckets manualmente.
 
-Depois de aplicar 001–049, execute `audit-staging-readiness.sql`. A auditoria é
+Depois de aplicar 001–050, execute `audit-staging-readiness.sql`. A auditoria é
 somente leitura e bloqueia divergências em migration history, idempotência, RPCs de
-KM/confirmação, grants, RLS, policies, trigger e nos quatro buckets privados.
+KM/confirmação, grants, RLS, policies, trigger e nos quatro buckets privados. Ela
+também exige zero function `SECURITY DEFINER` executável por `anon`, zero
+`EXECUTE` para `PUBLIC` e aderência integral à allowlist de `authenticated`.
+
+Execute também `test-rpc-hardening.sql` somente no banco local descartável. O teste
+cria fixtures fictícias dentro de uma transação, prova chamadas negativas como
+`anon`, positivas como `authenticated`, autorização de módulo e os caminhos
+internos prioritários; ao final executa `ROLLBACK`.
 
 ## Mobile e PWA
 
@@ -118,10 +126,12 @@ KM/confirmação, grants, RLS, policies, trigger e nos quatro buckets privados.
 - IndexedDB mantém snapshots, drafts, respostas, fotos Blob e fila.
 - O mesmo motor offline atende Cavalo, Carreta P4, Gol e Fiorino.
 - Fotos, não conformidades e KM são sincronizados com fingerprint e replay idempotente.
-- As migrations oficiais são 001–049. Hash 048:
+- As migrations oficiais são 001–050. Hash 048:
   `EE3B2A67B56EDC58D6658B3A8E44A24DD0FA4C64C060EB6C9955E67B4193BD53`.
 - Hash 049:
   `A384582F117AD257A95E1772BD5C826D5855D459C364063205A46100B6CF0E94`.
+- Hash 050:
+  `27E0BD4E4A8472D2BF7E4B06A45653C633793987C2724BD3DEDF2CAF7638DB16`.
 - Custódia exige conectividade por exclusividade de estado compartilhado.
 - O teste técnico local está aprovado; o teste real em iPhone e Android permanece pendente.
 
@@ -131,7 +141,7 @@ KM/confirmação, grants, RLS, policies, trigger e nos quatro buckets privados.
 2. Configurar URLs e secrets exclusivos de staging.
 3. Executar este preflight.
 4. Fazer `supabase db push --dry-run` somente para o ref validado.
-5. Aplicar migrations 001–049.
+5. Aplicar migrations 001–050.
 6. Auditar o banco e os quatro buckets.
 7. Criar usuários pela Admin API staging.
 8. Aplicar as fixtures.
