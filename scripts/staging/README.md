@@ -108,6 +108,10 @@ A migration 011 cria e configura todos os buckets esperados:
 
 Upload e leitura exigem `authenticated`; deleção exige perfil `admin`. Em staging, apenas confirme que o limite global do Storage é pelo menos 10 MiB. Não crie buckets manualmente.
 
+Depois de aplicar 001–049, execute `audit-staging-readiness.sql`. A auditoria é
+somente leitura e bloqueia divergências em migration history, idempotência, RPCs de
+KM/confirmação, grants, RLS, policies, trigger e nos quatro buckets privados.
+
 ## Mobile e PWA
 
 - PWA instalável, manifest, Service Worker e shell offline: implementados.
