@@ -1,0 +1,2 @@
+supabase/migrations/048_checklist_offline_idempotencia.sql text eol=lf
+supabase/migrations/049_confirmacao_checklist_offline.sql text eol=lf
