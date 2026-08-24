@@ -155,6 +155,7 @@ Classificação:
 - prova três chamadas positivas como admin autenticado;
 - prova recusa de authenticated ativo sem módulo;
 - prova parents internos, trigger de status, snapshot/roteamento vazio;
+- prova a wrapper de marco contínuo offline com helpers internos privados;
 - prova confirmação offline e replay idempotente.
 
 ## Escopo preservado

@@ -330,6 +330,13 @@ SELECT pg_temp.assert_role_call(
 SELECT pg_temp.assert_role_call(
     'authenticated',
     '05000000-0000-4000-8000-000000000001',
+    'SELECT public.registrar_marco_checklist_continuo_offline(''05000000-0000-4000-8000-000000000021''::uuid)',
+    FALSE,
+    'marco continuo offline com helpers internos privados'
+);
+SELECT pg_temp.assert_role_call(
+    'authenticated',
+    '05000000-0000-4000-8000-000000000001',
     'SELECT public.confirmar_checklist_offline(''05000000-0000-4000-8000-000000000021''::uuid, ''05000000-0000-4000-8000-000000000030''::uuid, repeat(''a'', 64))',
     FALSE,
     'confirmacao offline'
@@ -349,4 +356,5 @@ SELECT
     3 AS rpc_authenticated_positivas,
     3 AS helpers_internos_authenticated_negados,
     1 AS authenticated_sem_modulo_negado,
+    1 AS marco_offline_integrado,
     'PASS' AS rpc_hardening_smoke;
