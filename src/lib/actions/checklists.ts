@@ -3331,13 +3331,14 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
     }
 
     if (input.offline) {
-      const { error: erroConfirmacaoOffline } = await supabase
-        .from('checklists')
-        .update({
-          offline_sync_status: 'COMPLETED',
-        })
-        .eq('id', checklistId)
-        .eq('offline_operation_id', input.offline.operation_id)
+      const { error: erroConfirmacaoOffline } = await supabase.rpc(
+        'confirmar_checklist_offline',
+        {
+          p_checklist_id: checklistId,
+          p_operation_id: input.offline.operation_id,
+          p_payload_hash: input.offline.payload_hash,
+        }
+      )
 
       if (erroConfirmacaoOffline) {
         throw new Error(
@@ -3378,6 +3379,32 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
     }
 
     throw err
+  }
+}
+
+// Server Actions ocultam mensagens de exceção em builds de produção. O motor
+// offline precisa do código operacional para distinguir retry, autenticação e
+// conflito sem perder o payload congelado, por isso o envelope é explícito.
+export async function finalizarChecklistOffline(input: FinalizarChecklistInput) {
+  if (!input.offline || !input.checklist_id) {
+    return {
+      ok: false as const,
+      error:
+        'OFFLINE_PERMANENT_ERROR: payload offline e checklist_id são obrigatórios.',
+    }
+  }
+
+  try {
+    const data = await finalizarChecklist(input)
+    return { ok: true as const, data }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return {
+      ok: false as const,
+      error: message.startsWith('OFFLINE_')
+        ? message
+        : `OFFLINE_RETRYABLE: ${message}`,
+    }
   }
 }
 

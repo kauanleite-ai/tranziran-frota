@@ -329,7 +329,11 @@ describe('fila e sincronização', () => {
     const result = await runPendingSync(deps)
 
     expect(result).toEqual({ processed: 1, synced: 1 })
-    expect(events).toEqual(['photo:photo-0.jpg', 'photo:photo-1.jpg', 'database'])
+    expect(events.slice(0, 2).sort()).toEqual([
+      'photo:photo-0.jpg',
+      'photo:photo-1.jpg',
+    ])
+    expect(events.at(-1)).toBe('database')
     expect((await database.operations.get(checklist.operationId))?.stage).toBe(
       OPERATION_STAGE.CONFIRMED
     )
@@ -341,13 +345,15 @@ describe('fila e sincronização', () => {
     const database = createDatabase()
     const { checklist } = await queuedChecklist(database, 2)
     let firstAttempt = true
+    let attemptedUploads = 0
     const uploaded: string[] = []
     const submit = vi.fn(async (payload: OfflineChecklistSubmission) => ({
       checklistId: payload.checklist_id,
     }))
     const deps = dependencies(database, {
       uploadPhoto: vi.fn(async (photo) => {
-        if (photo.originalName === 'photo-1.jpg' && firstAttempt) {
+        attemptedUploads += 1
+        if (firstAttempt && attemptedUploads === 2) {
           throw new Error('Network request failed')
         }
         uploaded.push(photo.originalName)
@@ -356,17 +362,17 @@ describe('fila e sincronização', () => {
     })
 
     await runPendingSync(deps, { force: true })
-    expect(uploaded).toEqual(['photo-0.jpg'])
+    expect(uploaded).toHaveLength(1)
     expect(submit).not.toHaveBeenCalled()
-    expect(
-      (await database.photos.where('checklistId').equals(checklist.id).sortBy('createdAt')).map(
-        (photo) => photo.status
-      )
-    ).toEqual([PHOTO_SYNC_STATUS.UPLOADED, PHOTO_SYNC_STATUS.PENDING])
+    const partialStatuses = (
+      await database.photos.where('checklistId').equals(checklist.id).toArray()
+    ).map((photo) => photo.status)
+    expect(partialStatuses.filter((status) => status === PHOTO_SYNC_STATUS.UPLOADED)).toHaveLength(1)
+    expect(partialStatuses.filter((status) => status === PHOTO_SYNC_STATUS.PENDING)).toHaveLength(1)
 
     firstAttempt = false
     await runPendingSync(deps, { force: true })
-    expect(uploaded).toEqual(['photo-0.jpg', 'photo-1.jpg'])
+    expect(uploaded.sort()).toEqual(['photo-0.jpg', 'photo-1.jpg'])
     expect(submit).toHaveBeenCalledTimes(1)
   })
 

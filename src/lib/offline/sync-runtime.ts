@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  finalizarChecklist,
+  finalizarChecklistOffline,
   type FinalizarChecklistInput,
 } from '@/lib/actions/checklists'
 import { getOfflineDatabase } from '@/lib/offline/database'
@@ -32,9 +32,12 @@ async function uploadPhotoToSupabase(photo: OfflinePhoto) {
 }
 
 async function submitChecklistToServer(payload: OfflineChecklistSubmission) {
-  return finalizarChecklist(
+  const result = await finalizarChecklistOffline(
     payload as unknown as FinalizarChecklistInput
-  ) as Promise<{ checklistId: string }>
+  )
+
+  if (!result.ok) throw new Error(result.error)
+  return result.data
 }
 
 let activeSync: Promise<{ processed: number; synced: number }> | null = null

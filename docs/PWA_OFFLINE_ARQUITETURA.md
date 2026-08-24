@@ -55,6 +55,12 @@ processamento. O UUID definitivo nasce no dispositivo. Reenvio do mesmo UUID,
 operação e hash retorna o checklist existente; colisão de UUID/chave/hash vira
 conflito.
 
+A migration `049_confirmacao_checklist_offline.sql` encapsula a transição final
+`PROCESSING` → `COMPLETED` em uma RPC `SECURITY DEFINER`. Ela valida usuário,
+checklist, operação e fingerprint sem conceder `UPDATE` direto em `checklists` à
+role autenticada. A Server Action offline devolve um envelope explícito para que
+conflitos e expiração de autenticação não sejam ocultados pelo build de produção.
+
 Os wrappers de KM bloqueiam a linha do veículo (`FOR UPDATE`), comparam o KM atual
 ao baseline do snapshot e executam o marco original na mesma transação. Uma alteração
 remota concorrente produz `OFFLINE_CONFLICT_KM`, sem last-write-wins.

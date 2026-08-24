@@ -4,7 +4,7 @@
 
 - Docker Desktop com Engine ativo;
 - sandbox local `tranziran-frota-p56-dbtest` sem `project-ref` e sem `.env`;
-- migrations `001–048` aplicadas por `supabase db reset`;
+- migrations `001–049` aplicadas por `supabase db reset`;
 - navegador Chromium com DevTools.
 
 Inicie a aplicação usando somente as credenciais emitidas pela stack local:
