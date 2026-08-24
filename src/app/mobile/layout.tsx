@@ -5,6 +5,7 @@ import {
 import {
   createClient,
 } from '@/lib/supabase/server'
+import { OfflineStatusBar } from '@/components/offline/OfflineStatusBar'
 
 
 export default async function MobileLayout({
@@ -51,6 +52,7 @@ export default async function MobileLayout({
           bg-surface-muted
         "
       >
+        <OfflineStatusBar compact />
         {children}
       </main>
 

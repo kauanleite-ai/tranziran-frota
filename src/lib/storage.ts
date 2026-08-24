@@ -58,6 +58,22 @@ async function comprimirImagem(file: File): Promise<Blob> {
   })
 }
 
+export async function prepararImagemParaPersistencia(file: File) {
+  let blob: Blob = file
+  let mimeType = file.type
+
+  if (file.type.startsWith('image/') && file.type !== 'image/png') {
+    try {
+      blob = await comprimirImagem(file)
+      mimeType = 'image/jpeg'
+    } catch {
+      blob = file
+    }
+  }
+
+  return { blob, mimeType }
+}
+
 /**
  * Faz upload de uma foto para um bucket do Supabase Storage.
  * Aceita imagens grandes — comprime automaticamente antes de enviar.
@@ -69,19 +85,8 @@ export async function uploadFoto(
 ): Promise<FotoUploadResult> {
   const supabase = createClient()
 
-  let arquivoFinal: Blob = file
-  let mimeType = file.type
-
-  // Comprime apenas imagens (não assinaturas PNG transparentes pequenas)
-  if (file.type.startsWith('image/') && file.type !== 'image/png') {
-    try {
-      arquivoFinal = await comprimirImagem(file)
-      mimeType = 'image/jpeg'
-    } catch {
-      // Se a compressão falhar, envia o arquivo original
-      arquivoFinal = file
-    }
-  }
+  const { blob: arquivoFinal, mimeType } =
+    await prepararImagemParaPersistencia(file)
 
   const extensao = mimeType === 'image/jpeg' ? 'jpg' : file.name.split('.').pop() || 'jpg'
   const nomeArquivo = `${pasta}/${crypto.randomUUID()}.${extensao}`

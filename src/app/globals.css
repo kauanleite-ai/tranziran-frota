@@ -866,6 +866,13 @@ button.trz-metric-cell:hover {
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
+    background: #0B1B3A;
+  }
+
+  body {
+    min-height: 100dvh;
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   input,

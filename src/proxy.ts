@@ -1,7 +1,13 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_ROUTES = ['/login', '/manutencao/ocorrencias']
+const PUBLIC_ROUTES = ['/login', '/offline', '/manutencao/ocorrencias']
+const PWA_PUBLIC_ASSETS = [
+  '/sw.js',
+  '/manifest.webmanifest',
+  '/icon',
+  '/apple-icon',
+]
 const MOBILE_ONLY_PROFILES = ['motorista']
 const ADMIN_ALLOWED_PROFILES = ['admin', 'frota', 'gestor', 'auditor', 'manutencao']
 
@@ -14,7 +20,11 @@ function isMobileRoute(pathname: string) {
 }
 
 function isAssetOrApiRoute(pathname: string) {
-  return pathname.startsWith('/_next') || pathname.startsWith('/api')
+  return (
+    pathname.startsWith('/_next') ||
+    pathname.startsWith('/api') ||
+    PWA_PUBLIC_ASSETS.includes(pathname)
+  )
 }
 
 async function getPerfilUsuario(
@@ -96,7 +106,11 @@ export async function proxy(request: NextRequest) {
   }
 
   // Usuário de campo não deve acessar o painel administrativo.
-  if (isMobileOnly && !isMobileRoute(pathname)) {
+  if (
+    isMobileOnly &&
+    !isMobileRoute(pathname) &&
+    !pathname.startsWith('/offline')
+  ) {
     const url = request.nextUrl.clone()
     url.pathname = '/mobile'
     url.search = ''

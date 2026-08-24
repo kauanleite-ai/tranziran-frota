@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ClipboardCheck,
   Plus,
+  WifiOff,
 } from 'lucide-react'
 
 import { listarChecklists } from '@/lib/actions/checklists'
@@ -91,6 +92,14 @@ export default async function MobileChecklistsPage() {
         />
 
         <div className="space-y-3 px-4 py-4 pb-6">
+          <Link
+            href="/mobile/offline"
+            className="flex min-h-action w-full items-center justify-center gap-2 rounded-[8px] border border-navy-100 bg-navy-50 px-4 text-sm font-semibold text-navy-800 active:bg-navy-100"
+          >
+            <WifiOff className="h-4 w-4" strokeWidth={1.75} />
+            Preparar operação offline
+          </Link>
+
           <Link
             href="/mobile/checklists/novo"
             className="flex min-h-action w-full items-center justify-center gap-2 rounded-[8px] bg-navy-900 px-4 text-sm font-semibold text-white active:bg-navy-800"
