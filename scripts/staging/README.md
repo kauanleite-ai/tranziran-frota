@@ -58,7 +58,7 @@ Crie futuramente, pela **Admin API do Supabase staging**, os seguintes usuários
 | `diretoria` | `diretoria.t4@example.invalid` |
 | `coordenador` | `coordenador.t4@example.invalid` |
 
-O perfil operacional solicitado como “operador” corresponde ao enum real `frota`. O perfil `conferente` não existe no schema 001–047 e não deve ser criado.
+O perfil operacional solicitado como “operador” corresponde ao enum real `frota`. O perfil `conferente` não existe no schema 001–049 e não deve ser criado.
 
 ## Fixtures
 
@@ -110,8 +110,16 @@ Upload e leitura exigem `authenticated`; deleção exige perfil `admin`. Em stag
 
 ## Mobile e PWA
 
-- Mobile responsivo: gate obrigatório do T4-5.
-- PWA instalável: fora do escopo atual; não há manifest nem service worker.
+- PWA instalável, manifest, Service Worker e shell offline: implementados.
+- IndexedDB mantém snapshots, drafts, respostas, fotos Blob e fila.
+- O mesmo motor offline atende Cavalo, Carreta P4, Gol e Fiorino.
+- Fotos, não conformidades e KM são sincronizados com fingerprint e replay idempotente.
+- As migrations oficiais são 001–049. Hash 048:
+  `EE3B2A67B56EDC58D6658B3A8E44A24DD0FA4C64C060EB6C9955E67B4193BD53`.
+- Hash 049:
+  `A384582F117AD257A95E1772BD5C826D5855D459C364063205A46100B6CF0E94`.
+- Custódia exige conectividade por exclusividade de estado compartilhado.
+- O teste técnico local está aprovado; o teste real em iPhone e Android permanece pendente.
 
 ## Ordem futura, após autorização
 
@@ -119,7 +127,7 @@ Upload e leitura exigem `authenticated`; deleção exige perfil `admin`. Em stag
 2. Configurar URLs e secrets exclusivos de staging.
 3. Executar este preflight.
 4. Fazer `supabase db push --dry-run` somente para o ref validado.
-5. Aplicar migrations 001–047.
+5. Aplicar migrations 001–049.
 6. Auditar o banco e os quatro buckets.
 7. Criar usuários pela Admin API staging.
 8. Aplicar as fixtures.

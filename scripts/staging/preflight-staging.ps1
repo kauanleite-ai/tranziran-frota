@@ -36,6 +36,19 @@ function Get-GitMatches {
     return $matches
 }
 
+function Get-GitRegexMatches {
+    param([Parameter(Mandatory = $true)][string]$Pattern)
+
+    $matches = @(& git grep -l -I -E -- $Pattern 2>$null)
+    $exitCode = $LASTEXITCODE
+
+    if ($exitCode -notin 0, 1) {
+        throw 'Falha ao inspecionar possíveis secrets versionados com git grep.'
+    }
+
+    return $matches
+}
+
 $repositoryRoot = [System.IO.Path]::GetFullPath(
     (Join-Path $PSScriptRoot '..\..')
 )
@@ -114,11 +127,11 @@ try {
             Sort-Object Name
     )
 
-    if ($migrationFiles.Count -ne 47) {
-        Add-Failure "Foram encontradas $($migrationFiles.Count) migrations; esperado: 47."
+    if ($migrationFiles.Count -ne 49) {
+        Add-Failure "Foram encontradas $($migrationFiles.Count) migrations; esperado: 49."
     }
 
-    foreach ($number in 1..47) {
+    foreach ($number in 1..49) {
         $prefix = '{0:D3}_' -f $number
         $matches = @(
             $migrationFiles | Where-Object { $_.Name.StartsWith($prefix) }
@@ -136,6 +149,8 @@ try {
         '045_rollback_seguro_checklist.sql' = '2D3960AE69F0B38ECA8870C64510B9939362A172375E630E8F34939FA42A4181'
         '046_correcao_search_path_digest_custodia.sql' = 'CFBD1B37AF52E957142A6E40D151AAB7230FDD640522BFD12AB3D3B94B6DDCC9'
         '047_marco_km_checklist_continuo.sql' = 'D58F5EC9F9213147D6808CB6525335300389262E9539F051706FFB1959E79782'
+        '048_checklist_offline_idempotencia.sql' = 'EE3B2A67B56EDC58D6658B3A8E44A24DD0FA4C64C060EB6C9955E67B4193BD53'
+        '049_confirmacao_checklist_offline.sql' = 'A384582F117AD257A95E1772BD5C826D5855D459C364063205A46100B6CF0E94'
     }
 
     foreach ($entry in $criticalHashes.GetEnumerator()) {
@@ -170,8 +185,41 @@ try {
         Add-Failure 'O project ref de produção aparece em arquivo versionado.'
     }
 
+    if (@(Get-GitMatches -LiteralValue $StagingProjectRef).Count -gt 0) {
+        Add-Failure 'O project ref de staging aparece em arquivo versionado.'
+    }
+
     if (@(Get-GitMatches -LiteralValue $knownProductionHost).Count -gt 0) {
         Add-Failure 'O host de produção aparece em arquivo versionado.'
+    }
+
+    $trackedFiles = @(& git ls-files)
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Não foi possível listar os arquivos versionados.'
+    }
+
+    $trackedEnvironmentFiles = @(
+        $trackedFiles | Where-Object {
+            $normalized = $_ -replace '\\', '/'
+            $leaf = Split-Path -Leaf $normalized
+            $leaf -match '^\.env($|\.)' -and $leaf -notmatch '\.example$'
+        }
+    )
+
+    if ($trackedEnvironmentFiles.Count -gt 0) {
+        Add-Failure 'Existe arquivo de ambiente sensível versionado.'
+    }
+
+    $knownSecretPatterns = @(
+        'sb_secret_[A-Za-z0-9_-]{20,}',
+        'eyJ[A-Za-z0-9_-]{20,}\.eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}'
+    )
+
+    foreach ($pattern in $knownSecretPatterns) {
+        if (@(Get-GitRegexMatches -Pattern $pattern).Count -gt 0) {
+            Add-Failure 'Foi encontrado um padrão de credencial sensível em arquivo versionado.'
+            break
+        }
     }
 
     if (-not $ConfirmRemoteAction) {
@@ -187,7 +235,7 @@ try {
     }
 
     Write-Host 'PREFLIGHT STAGING: PASS' -ForegroundColor Green
-    Write-Host '- branch, working tree, URLs, refs, e-mail e migrations validados'
+    Write-Host '- branch, working tree, URLs, refs, e-mail, secrets e migrations 001-049 validados'
     Write-Host '- nenhuma ação remota foi executada'
 } finally {
     Pop-Location

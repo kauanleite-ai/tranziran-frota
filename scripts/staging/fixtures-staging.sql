@@ -5,6 +5,8 @@
 -- Este arquivo NÃO cria usuários em auth.users.
 -- Crie os usuários antes pela Admin API do Supabase STAGING e
 -- forneça os UUIDs ao psql conforme documentado no README.md.
+-- Compatibilidade 048/049: checklists online mantêm todo o grupo
+-- offline_* nulo; operações PWA são criadas somente pelo fluxo idempotente.
 -- ============================================================
 
 \set ON_ERROR_STOP on
@@ -531,7 +533,13 @@ INSERT INTO checklists (
     data_inicio,
     data_conclusao,
     checklist_perfil_id,
-    contexto_id
+    contexto_id,
+    offline_operation_id,
+    offline_payload_hash,
+    offline_snapshot_version,
+    offline_snapshot_at,
+    offline_km_baseline,
+    offline_sync_status
 )
 SELECT
     'f4000000-0000-4000-8000-000000000601',
@@ -546,7 +554,13 @@ SELECT
     NOW() - INTERVAL '2 days',
     NOW() - INTERVAL '2 days' + INTERVAL '15 minutes',
     perfil.id,
-    contexto.id
+    contexto.id,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
+    NULL
 FROM checklist_perfis perfil
 JOIN checklist_templates template
   ON template.id = perfil.template_id
@@ -560,7 +574,13 @@ ON CONFLICT (id) DO UPDATE SET
     observacoes_gerais = EXCLUDED.observacoes_gerais,
     responsavel_id = EXCLUDED.responsavel_id,
     checklist_perfil_id = EXCLUDED.checklist_perfil_id,
-    contexto_id = EXCLUDED.contexto_id;
+    contexto_id = EXCLUDED.contexto_id,
+    offline_operation_id = NULL,
+    offline_payload_hash = NULL,
+    offline_snapshot_version = NULL,
+    offline_snapshot_at = NULL,
+    offline_km_baseline = NULL,
+    offline_sync_status = NULL;
 
 INSERT INTO ciclos_custodia (
     id,
@@ -688,7 +708,15 @@ SELECT
     (SELECT COUNT(*) FROM veiculos WHERE id::TEXT LIKE 'f4000000-0000-4000-8000-00000000010%') AS veiculos,
     (SELECT COUNT(*) FROM ocorrencias WHERE id = 'f4000000-0000-4000-8000-000000000701') AS pendencias,
     (SELECT COUNT(*) FROM ordens_trabalho WHERE id = 'f4000000-0000-4000-8000-000000000801') AS ordens_servico,
-    (SELECT COUNT(*) FROM ciclos_custodia WHERE id = 'f4000000-0000-4000-8000-000000000602') AS custodias_abertas;
+    (SELECT COUNT(*) FROM ciclos_custodia WHERE id = 'f4000000-0000-4000-8000-000000000602') AS custodias_abertas,
+    (
+        SELECT COUNT(*)
+        FROM checklists
+        WHERE id = 'f4000000-0000-4000-8000-000000000601'
+          AND offline_operation_id IS NULL
+          AND offline_payload_hash IS NULL
+          AND offline_sync_status IS NULL
+    ) AS checklists_online_compativeis_048_049;
 
 \if :rollback_after
 ROLLBACK;
