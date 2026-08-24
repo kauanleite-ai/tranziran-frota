@@ -3,6 +3,10 @@
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { notificarOrdensCriadasDoChecklist } from '@/lib/email/os'
+import {
+  sha256Hex,
+  submissionFingerprintSource,
+} from '@/lib/offline/fingerprint'
 
 // ============================================================
 // TIPOS
@@ -125,6 +129,7 @@ export type FotoBaseChecklistInput = {
 
 
 export type FinalizarChecklistInput = {
+  checklist_id?: string
   veiculo_id: string
   motorista_id?: string
   template_version_id: string
@@ -158,6 +163,16 @@ export type FinalizarChecklistInput = {
 
   latitude?: number
   longitude?: number
+
+  offline?: {
+    operation_id: string
+    payload_hash: string
+    snapshot_version: string
+    snapshot_at: string
+    km_baseline: number | null
+    started_at: string
+    finalized_at: string
+  }
 }
 
 // ============================================================
@@ -1332,6 +1347,99 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Usuário não autenticado.')
 
+  if (input.checklist_id && !input.offline) {
+    throw new Error(
+      'O identificador definitivo do checklist só pode ser informado no fluxo offline.'
+    )
+  }
+
+  if (input.offline) {
+    if (!input.checklist_id) {
+      throw new Error(
+        'OFFLINE_PERMANENT_ERROR: checklist_id é obrigatório no fluxo offline.'
+      )
+    }
+
+    const hashCalculado = await sha256Hex(
+      submissionFingerprintSource(input)
+    )
+
+    if (hashCalculado !== input.offline.payload_hash) {
+      throw new Error(
+        'OFFLINE_PERMANENT_ERROR: o payload não corresponde ao fingerprint congelado.'
+      )
+    }
+
+    const {
+      data: checklistExistente,
+      error: erroChecklistExistente,
+    } = await supabase
+      .from('checklists')
+      .select(`
+        id,
+        responsavel_id,
+        offline_operation_id,
+        offline_payload_hash,
+        offline_sync_status
+      `)
+      .eq('offline_operation_id', input.offline.operation_id)
+      .maybeSingle()
+
+    if (erroChecklistExistente) {
+      throw new Error(
+        `OFFLINE_RETRYABLE: erro ao verificar idempotência: ${erroChecklistExistente.message}`
+      )
+    }
+
+    if (checklistExistente) {
+      if (
+        checklistExistente.id !== input.checklist_id ||
+        checklistExistente.responsavel_id !== user.id ||
+        checklistExistente.offline_payload_hash !== input.offline.payload_hash
+      ) {
+        throw new Error(
+          'OFFLINE_CONFLICT: a chave de idempotência já está vinculada a outro payload.'
+        )
+      }
+
+      if (checklistExistente.offline_sync_status === 'COMPLETED') {
+        return {
+          checklistId: checklistExistente.id,
+          dataProximaAuditoria: null,
+          ordensGeradas: [],
+          validacoesPendencias: [],
+          notificacoes: [],
+          idempotentReplay: true,
+        }
+      }
+
+      throw new Error(
+        'OFFLINE_RETRYABLE: este checklist ainda está sendo processado pelo servidor.'
+      )
+    }
+
+    const {
+      data: checklistMesmoId,
+      error: erroChecklistMesmoId,
+    } = await supabase
+      .from('checklists')
+      .select('id')
+      .eq('id', input.checklist_id)
+      .maybeSingle()
+
+    if (erroChecklistMesmoId) {
+      throw new Error(
+        `OFFLINE_RETRYABLE: erro ao verificar o UUID do checklist: ${erroChecklistMesmoId.message}`
+      )
+    }
+
+    if (checklistMesmoId) {
+      throw new Error(
+        'OFFLINE_CONFLICT: o UUID definitivo já pertence a outro checklist.'
+      )
+    }
+  }
+
   // ==========================================================
   // CONFIGURACAO OPERACIONAL DO CHECKLIST
   // ==========================================================
@@ -1344,7 +1452,8 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
     .select(`
       id,
       placa,
-      checklist_perfil_id
+      checklist_perfil_id,
+      km_atual
     `)
     .eq(
       'id',
@@ -1355,6 +1464,15 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   if (errVeiculoConfiguracao) {
     throw new Error(
       `Erro ao validar configuração do veículo: ${errVeiculoConfiguracao.message}`
+    )
+  }
+
+  if (
+    input.offline &&
+    veiculoConfiguracao.km_atual !== input.offline.km_baseline
+  ) {
+    throw new Error(
+      `OFFLINE_CONFLICT_KM: o KM remoto mudou desde o snapshot (${input.offline.km_baseline ?? 'sem KM'} → ${veiculoConfiguracao.km_atual ?? 'sem KM'}).`
     )
   }
 
@@ -1579,6 +1697,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   const { data: checklist, error: errChecklist } = await supabase
     .from('checklists')
     .insert({
+      id: input.checklist_id,
       veiculo_id: input.veiculo_id,
       motorista_id: input.motorista_id || null,
       template_version_id: input.template_version_id,
@@ -1595,10 +1714,16 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       km: input.km || null,
       observacoes_gerais: input.observacoes_gerais || null,
       responsavel_id: user.id,
-      data_inicio: new Date().toISOString(),
-      data_conclusao: new Date().toISOString(),
+      data_inicio: input.offline?.started_at ?? new Date().toISOString(),
+      data_conclusao: input.offline?.finalized_at ?? new Date().toISOString(),
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
+      offline_operation_id: input.offline?.operation_id,
+      offline_payload_hash: input.offline?.payload_hash,
+      offline_snapshot_version: input.offline?.snapshot_version,
+      offline_snapshot_at: input.offline?.snapshot_at,
+      offline_km_baseline: input.offline?.km_baseline,
+      offline_sync_status: input.offline ? 'PROCESSING' : null,
     })
     .select()
     .single()
@@ -3149,7 +3274,9 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
           errMarcoRotinas,
       } =
         await supabase.rpc(
-          'estabelecer_base_rotinas_checklist',
+          input.offline
+            ? 'estabelecer_base_rotinas_checklist_offline'
+            : 'estabelecer_base_rotinas_checklist',
           {
             p_checklist_id:
               checklistId,
@@ -3187,7 +3314,9 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
           errMarcoContinuo,
       } =
         await supabase.rpc(
-          'registrar_marco_checklist_continuo',
+          input.offline
+            ? 'registrar_marco_checklist_continuo_offline'
+            : 'registrar_marco_checklist_continuo',
           {
             p_checklist_id:
               checklistId,
@@ -3201,6 +3330,22 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       }
     }
 
+    if (input.offline) {
+      const { error: erroConfirmacaoOffline } = await supabase
+        .from('checklists')
+        .update({
+          offline_sync_status: 'COMPLETED',
+        })
+        .eq('id', checklistId)
+        .eq('offline_operation_id', input.offline.operation_id)
+
+      if (erroConfirmacaoOffline) {
+        throw new Error(
+          `Erro ao confirmar idempotência offline: ${erroConfirmacaoOffline.message}`
+        )
+      }
+    }
+
     return {
       checklistId,
       dataProximaAuditoria,
@@ -3209,6 +3354,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       validacoesPendencias,
 
       notificacoes,
+      idempotentReplay: false,
     }
   } catch (err) {
     const { error: erroRollback } =
