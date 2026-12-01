@@ -9,6 +9,7 @@ import { listarChecklists } from '@/lib/actions/checklists'
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MobileShell } from '@/components/system/mobile/MobileShell'
 import { TIPO_CHECKLIST_LABEL } from '@/lib/constants'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 
 type ChecklistHistorico = {
   id: string
@@ -40,10 +41,11 @@ function formatarDataHora(valor: string | null) {
 }
 
 export default async function MobileHistoricoPage() {
-  const dados = await listarChecklists().catch(() => [])
-
-  const todos =
-    (dados ?? []) as unknown as ChecklistHistorico[]
+  const veiculos = await listarVeiculosChecklistAutorizados()
+  const dados = await listarChecklists({
+    veiculo_ids: veiculos.map((veiculo) => veiculo.id),
+  }).catch(() => [])
+  const todos = (dados ?? []) as unknown as ChecklistHistorico[]
 
   const historico = todos.filter(
     (checklist) =>

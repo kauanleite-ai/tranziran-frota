@@ -1,8 +1,11 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
 
 import {
   BellRing,
   ChevronRight,
+  Users,
 } from 'lucide-react'
 
 import {
@@ -21,12 +24,18 @@ import {
 
 export default async function
 ConfiguracoesPage() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) redirect('/login')
+  const { data: perfil } = await supabase.from('usuarios_perfis').select('perfil, ativo').eq('user_id', user.id).single()
+  if (!perfil?.ativo) redirect('/login')
+  const isAdmin = perfil.perfil === 'admin'
 
   const [
     empresas,
     unidades,
   ] =
-    await Promise.all([
+    isAdmin ? await Promise.all([
       listarEmpresas()
         .catch(
           () => []
@@ -36,7 +45,7 @@ ConfiguracoesPage() {
         .catch(
           () => []
         ),
-    ])
+    ]) : [[], []]
 
 
   return (
@@ -44,11 +53,16 @@ ConfiguracoesPage() {
 
       <Header
         title="Configurações"
-        subtitle="Empresas, unidades e parâmetros do sistema"
+        subtitle="Usuários e parâmetros do sistema"
       />
 
 
       <div className="px-6 pt-6">
+        <Link href="/configuracoes/usuarios" className="mb-3 flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-4 hover:bg-slate-50">
+          <span className="flex items-center gap-3"><Users className="h-5 w-5 text-blue-700" /><span><span className="block text-sm font-semibold">Usuários</span><span className="text-xs text-slate-500">Cadastre usuários dentro do seu escopo de acesso.</span></span></span><ChevronRight className="h-5 w-5 text-slate-400" />
+        </Link>
+
+        {isAdmin && <>
 
         <Link
           href="/configuracoes/notificacoes"
@@ -168,13 +182,14 @@ ConfiguracoesPage() {
 
         </Link>
 
+        </>}
       </div>
 
 
-      <ConfiguracoesCliente
+      {isAdmin && <ConfiguracoesCliente
         empresas={empresas as never}
         unidades={unidades as never}
-      />
+      />}
 
     </div>
   )

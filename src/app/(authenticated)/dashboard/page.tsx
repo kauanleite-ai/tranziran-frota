@@ -18,100 +18,54 @@ async function getDashboardData() {
   const supabase = await createClient()
 
   const [
-    { count: totalVeiculos },
-    { count: semChecklistBase },
-    { count: auditoriasVencidas },
-    { count: ocorrenciasAbertas },
-    { count: ocorrenciasCriticas },
-    { data: ultimosChecklists },
+    veiculosResultado,
+    semChecklistResultado,
+    vencidasResultado,
+    abertasResultado,
+    criticasResultado,
+    ultimosResultado,
   ] = await Promise.all([
-    supabase
-      .from('veiculos')
-      .select('*', {
-        count: 'exact',
-        head: true,
-      })
-      .eq('status', 'ativo'),
-
-    supabase
-      .from('veiculos')
-      .select('*', {
-        count: 'exact',
-        head: true,
-      })
-      .eq('status', 'ativo')
-      .eq('checklist_base_concluido', false),
-
-    supabase
-      .from('auditoria_agendamentos')
-      .select('*', {
-        count: 'exact',
-        head: true,
-      })
+    supabase.from('veiculos').select('*', { count: 'exact', head: true }).eq('status', 'ativo'),
+    supabase.from('veiculos').select('*', { count: 'exact', head: true })
+      .eq('status', 'ativo').eq('checklist_base_concluido', false),
+    supabase.from('auditoria_agendamentos').select('*', { count: 'exact', head: true })
       .eq('status', 'vencida'),
-
-    supabase
-      .from('ocorrencias')
-      .select('*', {
-        count: 'exact',
-        head: true,
-      })
-      .in('status', [
-        'aberta',
-        'em_analise',
-        'aguardando_manutencao',
-      ]),
-
-    supabase
-      .from('ocorrencias')
-      .select('*', {
-        count: 'exact',
-        head: true,
-      })
-      .eq('gravidade', 'critica')
-      .in('status', [
-        'aberta',
-        'em_analise',
-        'aguardando_manutencao',
-      ]),
-
-    supabase
-      .from('checklists')
-      .select(`
-        id,
-        tipo,
-        status,
-        data_conclusao,
-        km,
-        veiculos(placa, codigo_frota),
-        motoristas(nome)
-      `)
-      .eq('status', 'concluido')
-      .order('data_conclusao', {
-        ascending: false,
-      })
-      .limit(5),
+    supabase.from('ocorrencias').select('*', { count: 'exact', head: true })
+      .in('status', ['aberta', 'em_analise', 'aguardando_manutencao']),
+    supabase.from('ocorrencias').select('*', { count: 'exact', head: true })
+      .eq('gravidade', 'critica').in('status', ['aberta', 'em_analise', 'aguardando_manutencao']),
+    supabase.from('checklists').select(`
+      id, tipo, status, data_conclusao, km,
+      veiculos(placa, codigo_frota), motoristas(nome)
+    `).eq('status', 'concluido').order('data_conclusao', { ascending: false }).limit(5),
   ])
+
+  const resultados = [veiculosResultado, semChecklistResultado, vencidasResultado,
+    abertasResultado, criticasResultado, ultimosResultado]
+  const erros = resultados.flatMap((resultado) => resultado.error ? [resultado.error] : [])
+  if (erros.length > 0) {
+    throw new Error(erros.map((erro) => `${erro.code}: ${erro.message}`).join(' | '))
+  }
 
   const emSete = new Date()
   emSete.setDate(emSete.getDate() + 7)
-
-  const { count: auditoriasEmBreve } =
-    await supabase
-      .from('auditoria_agendamentos')
-      .select('*', {
-        count: 'exact',
-        head: true,
-      })
+  const { count: auditoriasEmBreve, error: errorAuditoriasEmBreve } =
+    await supabase.from('auditoria_agendamentos')
+      .select('*', { count: 'exact', head: true })
       .eq('status', 'pendente')
-      .lte(
-        'data_agendada',
-        emSete.toISOString()
-      )
-      .gte(
-        'data_agendada',
-        new Date().toISOString()
-      )
+      .lte('data_agendada', emSete.toISOString())
+      .gte('data_agendada', new Date().toISOString())
+
+  if (errorAuditoriasEmBreve) {
+    throw new Error(`${errorAuditoriasEmBreve.code}: ${errorAuditoriasEmBreve.message}`)
+  }
+
+  const totalVeiculos = veiculosResultado.count
+  const semChecklistBase = semChecklistResultado.count
+  const auditoriasVencidas = vencidasResultado.count
+  const ocorrenciasAbertas = abertasResultado.count
+  const ocorrenciasCriticas = criticasResultado.count
+  const ultimosChecklists = ultimosResultado.data
 
   return {
     totalVeiculos: totalVeiculos ?? 0,
@@ -130,20 +84,31 @@ async function getDashboardData() {
 }
 
 export default async function DashboardPage() {
-  let dados
+  let dados: Awaited<ReturnType<typeof getDashboardData>> | null = null
 
   try {
     dados = await getDashboardData()
-  } catch {
-    dados = {
-      totalVeiculos: 0,
-      semChecklistBase: 0,
-      auditoriasVencidas: 0,
-      auditoriasEmBreve: 0,
-      ocorrenciasAbertas: 0,
-      ocorrenciasCriticas: 0,
-      ultimosChecklists: [],
-    }
+  } catch (error) {
+    console.error('[trz-frota] Dashboard sem dados por erro de consulta:', error)
+  }
+
+  if (!dados) {
+    return (
+      <div className="flex flex-1 flex-col">
+        <Header eyebrow="Frota / visão operacional" title="Dashboard"
+          subtitle="Visão consolidada da operação, inspeções e pendências da frota." />
+        <div className="trz-page-content">
+          <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950">
+            <h2 className="font-bold">Dados operacionais indisponíveis</h2>
+            <p className="mt-2">
+              O banco não respondeu corretamente a uma ou mais consultas do Dashboard.
+              Os indicadores não serão exibidos como zero até a conexão e as permissões estarem corretas.
+            </p>
+            <p className="mt-2">Consulte o terminal do servidor para identificar a falha.</p>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   const metricas: ErpMetricItem[] = [
@@ -209,6 +174,12 @@ export default async function DashboardPage() {
       />
 
       <div className="trz-page-content space-y-4">
+        {dados.totalVeiculos === 0 && (
+          <div role="status" className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950">
+            Nenhum veículo ativo foi retornado pelo banco conectado a este ambiente.
+            Confirme o projeto Supabase configurado antes de cadastrar veículos novamente.
+          </div>
+        )}
         <ErpMetricStrip
           items={metricas}
           columns={6}

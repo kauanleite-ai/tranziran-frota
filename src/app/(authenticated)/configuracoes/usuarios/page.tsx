@@ -1,56 +1,8 @@
-import { redirect } from 'next/navigation'
 import { Header } from '@/components/layout/Header'
-import { createClient } from '@/lib/supabase/server'
-import { listarUsuariosAcessos } from '@/lib/actions/usuarios-acessos'
-import { UsuariosAcessosCliente } from './UsuariosAcessosCliente'
+import { listarGestaoUsuarios } from '@/lib/actions/gestao-usuarios'
+import { GestaoUsuariosCliente } from './GestaoUsuariosCliente'
 
-export default async function UsuariosAcessosPage() {
-  const supabase =
-    await createClient()
-
-  const {
-    data: { user },
-  } =
-    await supabase.auth.getUser()
-
-  if (!user) {
-    redirect('/login')
-  }
-
-  const {
-    data: perfil,
-  } = await supabase
-    .from('usuarios_perfis')
-    .select(
-      'perfil, ativo'
-    )
-    .eq(
-      'user_id',
-      user.id
-    )
-    .maybeSingle()
-
-  if (
-    !perfil ||
-    perfil.ativo === false ||
-    perfil.perfil !== 'admin'
-  ) {
-    redirect('/configuracoes')
-  }
-
-  const dados =
-    await listarUsuariosAcessos()
-
-  return (
-    <div className="flex flex-1 flex-col">
-      <Header
-        title="Usuários e Acessos"
-        subtitle="Controle de acesso por usuário, módulo e ação"
-      />
-
-      <UsuariosAcessosCliente
-        dados={dados}
-      />
-    </div>
-  )
+export default async function UsuariosPage() {
+  const data = await listarGestaoUsuarios()
+  return <div className="flex flex-1 flex-col"><Header title="Usuários" subtitle="Cadastro e concessão de acessos por setor" /><GestaoUsuariosCliente data={data} /></div>
 }

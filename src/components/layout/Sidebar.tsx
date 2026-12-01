@@ -461,13 +461,6 @@ export function Sidebar({
     )
 
 
-  const podeAdministracao =
-    isAdmin ||
-    moduleSet.has(
-      'administracao'
-    )
-
-
   async function handleLogout() {
 
     const supabase =
@@ -793,7 +786,6 @@ export function Sidebar({
 
 
         {
-          podeAdministracao &&
           (
             <div className="mt-5">
 
@@ -811,7 +803,7 @@ export function Sidebar({
                       text-white/35
                     "
                   >
-                    Administração
+                    Configurações
                   </p>
                 )
               }

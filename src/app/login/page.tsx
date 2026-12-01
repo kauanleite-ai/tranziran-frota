@@ -43,7 +43,7 @@ export default function LoginPage() {
 
     const supabase = createClient()
 
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { error } = await supabase.auth.signInWithPassword({
       email,
       password: senha,
     })
@@ -54,23 +54,7 @@ export default function LoginPage() {
       return
     }
 
-    const userId = data.user?.id
-
-    if (userId) {
-      const { data: perfil } = await supabase
-        .from('usuarios_perfis')
-        .select('perfil')
-        .eq('user_id', userId)
-        .maybeSingle()
-
-      if (perfil?.perfil === 'motorista') {
-        router.push('/mobile')
-        router.refresh()
-        return
-      }
-    }
-
-    router.push('/dashboard')
+    router.replace('/')
     router.refresh()
   }
 

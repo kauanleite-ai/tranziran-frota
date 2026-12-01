@@ -10,6 +10,7 @@ import { listarChecklists } from '@/lib/actions/checklists'
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MobileShell } from '@/components/system/mobile/MobileShell'
 import { TIPO_CHECKLIST_LABEL } from '@/lib/constants'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 
 type ChecklistMobile = {
   id: string
@@ -66,10 +67,11 @@ function statusVisual(status: string) {
 }
 
 export default async function MobileChecklistsPage() {
-  const dados = await listarChecklists().catch(() => [])
-
-  const checklists =
-    (dados ?? []) as unknown as ChecklistMobile[]
+  const veiculos = await listarVeiculosChecklistAutorizados()
+  const dados = await listarChecklists({
+    veiculo_ids: veiculos.map((veiculo) => veiculo.id),
+  }).catch(() => [])
+  const checklists = (dados ?? []) as unknown as ChecklistMobile[]
 
   return (
     <MobileShell>

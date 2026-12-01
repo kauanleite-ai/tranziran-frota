@@ -26,7 +26,7 @@ export default async function MobilePerfilPage() {
 
   const { data: perfil } = await supabase
     .from('usuarios_perfis')
-    .select('nome, perfil, ativo')
+    .select('nome, perfil, ativo, somente_mobile')
     .eq('user_id', user.id)
     .maybeSingle()
 
@@ -47,7 +47,14 @@ export default async function MobilePerfilPage() {
     )
 
   const podeAbrirDesktop =
-    perfilCodigo !== 'motorista'
+    perfilCodigo !== 'motorista' && perfil?.somente_mobile !== true
+
+  let podeVerHistorico = true
+  if (perfil?.somente_mobile) {
+    const { data: checklistModule } = await supabase.from('modulos').select('id').eq('codigo', 'checklist').maybeSingle()
+    const { data: checklistGrant } = checklistModule ? await supabase.from('usuario_modulos').select('pode_visualizar').eq('user_id', user.id).eq('modulo_id', checklistModule.id).eq('ativo', true).maybeSingle() : { data: null }
+    podeVerHistorico = checklistGrant?.pode_visualizar === true
+  }
 
   return (
     <MobileShell>
@@ -125,7 +132,7 @@ export default async function MobilePerfilPage() {
             </div>
 
             <div className="divide-y divide-line-soft">
-              <Link
+              {podeVerHistorico && <Link
                 href="/mobile/historico"
                 className="flex min-h-[64px] items-center gap-3 px-4 py-3 active:bg-surface-subtle"
               >
@@ -150,7 +157,7 @@ export default async function MobilePerfilPage() {
                   className="h-4 w-4 text-ink-faint"
                   strokeWidth={1.75}
                 />
-              </Link>
+              </Link>}
 
               {podeAbrirDesktop && (
                 <Link

@@ -6,6 +6,8 @@ import {
   createClient,
 } from '@/lib/supabase/server'
 import { OfflineStatusBar } from '@/components/offline/OfflineStatusBar'
+import { MobileNavigationProvider } from '@/components/system/mobile/MobileNavigationContext'
+import { authorizedMobileModules, type MobileGrant, type MobileModule } from '@/lib/mobile-access'
 
 
 export default async function MobileLayout({
@@ -33,6 +35,16 @@ export default async function MobileLayout({
     redirect('/login')
   }
 
+  const { data: profile } = await supabase.from('usuarios_perfis').select('somente_mobile').eq('user_id', user.id).maybeSingle()
+  let allowedCodes: string[] | null = null
+  if (profile?.somente_mobile) {
+    const [modules, grants] = await Promise.all([
+      supabase.from('modulos').select('id, codigo, nome, ativo, possui_mobile, rota_mobile').eq('ativo', true).eq('possui_mobile', true),
+      supabase.from('usuario_modulos').select('modulo_id, ativo, pode_visualizar').eq('user_id', user.id).eq('ativo', true).eq('pode_visualizar', true),
+    ])
+    allowedCodes = modules.error || grants.error ? [] : authorizedMobileModules((modules.data ?? []) as MobileModule[], (grants.data ?? []) as MobileGrant[]).map((module) => module.codigo)
+  }
+
 
   return (
     <div
@@ -53,7 +65,7 @@ export default async function MobileLayout({
         "
       >
         <OfflineStatusBar compact />
-        {children}
+        <MobileNavigationProvider allowedCodes={allowedCodes}>{children}</MobileNavigationProvider>
       </main>
 
     </div>

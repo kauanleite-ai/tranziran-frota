@@ -272,366 +272,12 @@ export async function listarUsuariosAcessos(): Promise<DadosUsuariosAcessos> {
   }
 }
 
-export type CriarUsuarioInput = {
-  nome: string
-  email: string
-  senha: string
-  perfil:
-    | 'diretoria'
-    | 'gestor'
-    | 'coordenador'
-    | 'motorista'
-}
+export type CriarUsuarioInput = { nome: string; email: string; senha: string; perfil: string }
 
-const MODULOS_INICIAIS_POR_PERFIL: Record<
-  string,
-  string[]
-> = {
-  /*
-    Diretoria:
-    nenhum módulo automático.
-    Os acessos serão definidos individualmente.
-  */
-  diretoria: [],
-
-  /*
-    Gestor:
-    visão administrativa e operacional
-    inicial da Frota.
-  */
-  gestor: [
-    'dashboard',
-    'checklist',
-    'frota',
-    'registro_vida',
-  ],
-
-  /*
-    Coordenador:
-    nasce com Checklist.
-    Borracharia, Lavagem, Manutenção,
-    Carretas etc. são liberados pela matriz.
-  */
-  coordenador: [
-    'checklist',
-  ],
-
-  /*
-    Motorista:
-    nenhum módulo automático por enquanto.
-    Se o checklist for entregue aos motoristas,
-    liberamos pela matriz.
-  */
-  motorista: [],
-}
-
-export async function criarUsuario(
-  input: CriarUsuarioInput
-) {
-  const {
-    admin,
-  } = await exigirAdmin()
-
-  const nome =
-    input.nome.trim()
-
-  const email =
-    input.email
-      .trim()
-      .toLowerCase()
-
-  const senha =
-    input.senha.trim()
-
-  if (!nome) {
-    throw new Error(
-      'Informe o nome do usuário.'
-    )
-  }
-
-  if (
-    !email ||
-    !email.includes('@')
-  ) {
-    throw new Error(
-      'Informe um e-mail válido.'
-    )
-  }
-
-  if (senha.length < 8) {
-    throw new Error(
-      'A senha temporária deve ter pelo menos 8 caracteres.'
-    )
-  }
-
-  const perfisPermitidos = [
-    'diretoria',
-    'gestor',
-    'coordenador',
-    'motorista',
-  ]
-
-  if (
-    !perfisPermitidos.includes(
-      input.perfil
-    )
-  ) {
-    throw new Error(
-      'Perfil inválido.'
-    )
-  }
-
-  /*
-    Impede cadastro duplicado
-    na tabela de perfis.
-  */
-  const {
-    data: perfilExistente,
-  } = await admin
-    .from('usuarios_perfis')
-    .select('user_id')
-    .eq(
-      'email',
-      email
-    )
-    .maybeSingle()
-
-  if (perfilExistente) {
-    throw new Error(
-      'Já existe um usuário cadastrado com este e-mail.'
-    )
-  }
-
-  /*
-    1. Cria no Supabase Auth.
-  */
-  const {
-    data: authData,
-    error: authError,
-  } =
-    await admin.auth.admin.createUser({
-      email,
-      password: senha,
-      email_confirm: true,
-
-      user_metadata: {
-        nome,
-        perfil: input.perfil,
-      },
-    })
-
-  if (
-    authError ||
-    !authData.user
-  ) {
-    throw new Error(
-      authError?.message ??
-        'Erro ao criar usuário no Supabase Auth.'
-    )
-  }
-
-  const novoUserId =
-    authData.user.id
-
-  try {
-    /*
-      2. Cria perfil do sistema.
-    */
-    const {
-      error: perfilError,
-    } = await admin
-      .from('usuarios_perfis')
-      .upsert(
-        {
-          user_id:
-            novoUserId,
-
-          nome,
-
-          email,
-
-          perfil:
-            input.perfil,
-
-          ativo:
-            true,
-        },
-        {
-          onConflict:
-            'user_id',
-        }
-      )
-
-    if (perfilError) {
-      throw perfilError
-    }
-
-    /*
-      Admin recebe todos automaticamente.
-
-      Para os demais perfis,
-      cria permissões iniciais equivalentes
-      às regras da migration V2.
-    */
-    {
-      const codigos =
-        MODULOS_INICIAIS_POR_PERFIL[
-          input.perfil
-        ] ?? []
-
-      if (
-        codigos.length > 0
-      ) {
-        const {
-          data: modulos,
-          error: modulosError,
-        } = await admin
-          .from('modulos')
-          .select('id, codigo')
-          .in(
-            'codigo',
-            codigos
-          )
-          .eq(
-            'ativo',
-            true
-          )
-
-        if (modulosError) {
-          throw modulosError
-        }
-
-        const permissoes =
-          (modulos ?? [])
-            .map(
-              (modulo) => {
-                const podeCriar =
-                  input.perfil ===
-                    'gestor' ||
-                  input.perfil ===
-                    'coordenador' ||
-                  input.perfil ===
-                    'motorista'
-
-                const podeEditar =
-                  input.perfil ===
-                    'gestor' ||
-                  input.perfil ===
-                    'coordenador'
-
-                const podeAprovar =
-                  input.perfil ===
-                  'gestor'
-
-                return {
-                  user_id:
-                    novoUserId,
-
-                  modulo_id:
-                    modulo.id,
-
-                  pode_visualizar:
-                    true,
-
-                  pode_criar:
-                    podeCriar,
-
-                  pode_editar:
-                    podeEditar,
-
-                  pode_aprovar:
-                    podeAprovar,
-
-                  pode_excluir:
-                    false,
-
-                  ativo:
-                    true,
-                }
-              }
-            )
-
-        if (
-          permissoes.length > 0
-        ) {
-          const {
-            error:
-              permissoesError,
-          } = await admin
-            .from(
-              'usuario_modulos'
-            )
-            .insert(
-              permissoes
-            )
-
-          if (
-            permissoesError
-          ) {
-            throw permissoesError
-          }
-        }
-      }
-    }
-
-    revalidatePath(
-      '/configuracoes/usuarios'
-    )
-
-    return {
-      ok: true,
-      user_id: novoUserId,
-    }
-  } catch (erro) {
-    /*
-      Exibe o erro real antes do rollback.
-    */
-    console.error(
-      'ERRO REAL AO CRIAR USUARIO:',
-      erro
-    )
-
-    /*
-      Rollback:
-      se perfil/permissão falhar,
-      remove o usuário do Auth.
-    */
-    const {
-      error: rollbackError,
-    } =
-      await admin.auth.admin.deleteUser(
-        novoUserId
-      )
-
-    if (rollbackError) {
-      console.error(
-        'ERRO NO ROLLBACK DO AUTH:',
-        rollbackError
-      )
-    }
-
-    let mensagem =
-      'Erro ao finalizar cadastro do usuário.'
-
-    if (
-      erro instanceof Error
-    ) {
-      mensagem =
-        erro.message
-    } else if (
-      erro &&
-      typeof erro === 'object' &&
-      'message' in erro &&
-      typeof erro.message === 'string'
-    ) {
-      mensagem =
-        erro.message
-    }
-
-    throw new Error(
-      mensagem
-    )
-  }
+// A entrada antiga não registra setores nem auditoria e não deve criar contas.
+export async function criarUsuario(_input: CriarUsuarioInput): Promise<never> {
+  void _input
+  throw new Error('Cadastro antigo desativado. Use Configurações > Usuários.')
 }
 export async function salvarAcessosUsuario(
   input: SalvarAcessosInput
@@ -655,7 +301,8 @@ export async function salvarAcessosUsuario(
     .select(`
       user_id,
       perfil,
-      ativo
+      ativo,
+      somente_mobile
     `)
     .eq(
       'user_id',
@@ -769,6 +416,18 @@ export async function salvarAcessosUsuario(
 
     perfilDestino =
       input.perfil
+  }
+
+  if (usuarioAlvo.somente_mobile && input.ativo) {
+    const { data: mobileModules, error: mobileModulesError } = await admin.from('modulos')
+      .select('id, codigo, nome, ativo, possui_mobile, rota_mobile').eq('ativo', true)
+    if (mobileModulesError) throw new Error('Não foi possível validar módulos mobile.')
+    const { assertMobileEligibility } = await import('@/lib/mobile-access')
+    assertMobileEligibility(true, mobileModules ?? [], input.permissoes.map((permission) => ({
+      modulo_id: permission.modulo_id,
+      ativo: Boolean(permission.pode_visualizar || permission.pode_criar || permission.pode_editar || permission.pode_aprovar || permission.pode_excluir),
+      pode_visualizar: Boolean(permission.pode_visualizar || permission.pode_criar || permission.pode_editar || permission.pode_aprovar || permission.pode_excluir),
+    })))
   }
 
   const {

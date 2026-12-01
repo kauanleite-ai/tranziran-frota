@@ -1,9 +1,9 @@
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { OfflinePreparationClient } from '@/components/offline/OfflinePreparationClient'
-import { listarVeiculos } from '@/lib/actions/veiculos'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 
 export default async function MobileOfflinePreparationPage() {
-  const vehicles = await listarVeiculos({ status: 'ativo' })
+  const vehicles = await listarVeiculosChecklistAutorizados()
 
   return (
     <div className="min-h-[100dvh] bg-surface-muted">

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 
 import { cn } from '@/utils'
+import { useMobileNavigationCodes } from './MobileNavigationContext'
 
 const tabs = [
   {
@@ -43,6 +44,12 @@ export function MobileShell({
   hideTabs?: boolean
 }) {
   const pathname = usePathname()
+  const allowedCodes = useMobileNavigationCodes()
+  const visibleTabs = allowedCodes === null ? tabs : tabs.filter((tab) => {
+    if (tab.href === '/mobile/checklists') return allowedCodes.includes('checklist')
+    if (tab.href === '/mobile/ocorrencias') return allowedCodes.includes('frota')
+    return true
+  })
 
   function estaAtivo(href: string) {
     if (href === '/mobile') {
@@ -63,7 +70,7 @@ export function MobileShell({
           aria-label="Navegação mobile"
           className="z-40 flex shrink-0 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]"
         >
-          {tabs.map((tab) => {
+          {visibleTabs.map((tab) => {
             const ativo = estaAtivo(tab.href)
             const Icon = tab.icon
 

@@ -1,12 +1,18 @@
 'use server'
 
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 import { notificarOrdensCriadasDoChecklist } from '@/lib/email/os'
 import {
   sha256Hex,
   submissionFingerprintSource,
 } from '@/lib/offline/fingerprint'
+import { assertPerfilChecklistAutorizado } from '@/lib/actions/checklist-profile-access'
+import { synchronizeVehicleDriverLink } from '@/lib/checklist-driver-link'
+import { publicChecklistFinalizationError } from '@/lib/checklist-finalization-result'
+import { dividirIdsVeiculos } from '@/lib/dividir-ids-veiculos'
+import { isFreshReading } from '@/lib/telemetria/questar-odometro'
 
 // ============================================================
 // TIPOS
@@ -148,6 +154,10 @@ export type FinalizarChecklistInput = {
     | 'retorno'
 
   km?: number
+  /** Metadados opcionais do novo fluxo mobile, validados no servidor. */
+  km_origem?: 'questar' | 'manual' | 'nao_aplica'
+  km_leitura_id?: string
+  km_justificativa?: string
   observacoes_gerais?: string
   avarias_visuais?:
     import(
@@ -239,6 +249,8 @@ export async function dadosParaIniciarChecklist(
     )
   }
 
+
+  await assertPerfilChecklistAutorizado(veiculo.checklist_perfil_id)
 
   const {
     data: perfil,
@@ -1287,9 +1299,34 @@ export async function dadosParaIniciarChecklist(
   }
 
 
+  // A leitura da telemetria vem do Supabase, sem chamar a Questar durante o checklist.
+  // O perfil ja foi validado acima. O horario e a fonte são parte do resultado.
+  const { data: odometro, error: erroOdometro } = await createAdminClient()
+    .from('telemetria_odometro')
+    .select('id,km,fonte,capturado_em')
+    .eq('veiculo_id', veiculoId)
+    .eq('fonte', 'questar')
+    .order('capturado_em', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (erroOdometro) throw new Error(`Erro ao consultar hodometro: ${erroOdometro.message}`)
+  const leituraQuestaValida = Boolean(
+    odometro && isFreshReading(
+      odometro.capturado_em,
+      Date.now(),
+      Number(process.env.QUESTAR_MAX_AGE_HOURS ?? 48),
+    )
+  )
+
   return {
 
     veiculo,
+    leitura_km: leituraQuestaValida && odometro ? {
+      id: odometro.id,
+      km: odometro.km,
+      capturado_em: odometro.capturado_em,
+      origem: 'questar' as const,
+    } : null,
 
     perfil: {
       id:
@@ -1477,11 +1514,81 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   }
 
 
+  // O acesso foi autenticado; validar o perfil antes de qualquer leitura privilegiada.
+  // Assim a credencial administrativa nunca remove o controle de acesso por usuario.
+  if (!veiculoConfiguracao.checklist_perfil_id) {
+    throw new Error('Veiculo sem perfil de checklist autorizado.')
+  }
+  await assertPerfilChecklistAutorizado(veiculoConfiguracao.checklist_perfil_id)
+
+  // Valida a proveniencia no servidor; não confia nos metadados enviados
+  // pelo navegador. Checklists legados e offline sem metadados seguem intactos.
+  let evidenciaKm = ''
+  if (input.km_origem === 'questar') {
+    if (!input.km_leitura_id) throw new Error('Leitura Questar obrigatoria para KM automatico.')
+    const { data: leitura, error: erroLeitura } = await createAdminClient()
+      .from('telemetria_odometro').select('id,km,fonte,capturado_em')
+      .eq('id', input.km_leitura_id).eq('veiculo_id', input.veiculo_id)
+      .eq('fonte', 'questar').single()
+    if (erroLeitura || !leitura || leitura.km !== input.km) {
+      throw new Error('O KM informado nao corresponde a leitura Questar registrada para este veiculo.')
+    }
+    if (!isFreshReading(leitura.capturado_em, Date.now(), Number(process.env.QUESTAR_MAX_AGE_HOURS ?? 48) + 4)) {
+      throw new Error('Leitura Questar desatualizada. Reinicie o checklist ou solicite excecao manual.')
+    }
+    // O sensor pode atualizar enquanto o operador preenche. Nesse caso,
+    // registrar o KM da leitura mais recente, preservando a leitura inicial
+    // como evidência. Isso evita a rejeição por regressão do marco do banco.
+    const { data: latest, error: latestError } = await createAdminClient()
+      .from('telemetria_odometro').select('id,km,capturado_em')
+      .eq('veiculo_id', input.veiculo_id).eq('fonte', 'questar')
+      .order('capturado_em', { ascending: false }).limit(1).maybeSingle()
+    if (latestError) throw new Error(`Erro ao atualizar KM Questar: ${latestError.message}`)
+    const finalReading = latest && isFreshReading(
+      latest.capturado_em, Date.now(), Number(process.env.QUESTAR_MAX_AGE_HOURS ?? 48) + 4,
+    ) && latest.km >= leitura.km ? latest : leitura
+    if (veiculoConfiguracao.km_atual !== null && finalReading.km < veiculoConfiguracao.km_atual) {
+      throw new Error('O KM do cadastro está maior que a leitura Questar. Revise a divergência antes de finalizar.')
+    }
+    input.km = finalReading.km
+    evidenciaKm = `[KM Questar: ${finalReading.km} km | leitura final ${finalReading.id} | capturado ${finalReading.capturado_em} | leitura inicial ${leitura.id} ${leitura.km} km]`
+  } else if (input.km_origem === 'nao_aplica') {
+    const { data: codigoPerfil, error: erroPerfilKm } = await supabase
+      .from('checklist_perfis').select('codigo')
+      .eq('id', veiculoConfiguracao.checklist_perfil_id).single()
+    if (erroPerfilKm || codigoPerfil?.codigo !== 'carreta_p4') {
+      throw new Error('Somente carretas P4 podem dispensar hodometro.')
+    }
+    if (input.km !== undefined && input.km !== 0) throw new Error('Carreta P4 nao admite KM informado.')
+    evidenciaKm = '[KM: não se aplica — carreta P4]'
+  } else if (input.km_origem === 'manual') {
+    const motivo = input.km_justificativa?.trim() ?? ''
+    if (motivo.length < 10 || motivo.length > 300) throw new Error('Informe justificativa entre 10 e 300 caracteres para o KM manual.')
+    if (!Number.isInteger(input.km) || (input.km ?? -1) < 0) throw new Error('KM manual invalido.')
+    evidenciaKm = `[KM manual excepcional: ${input.km} km | motivo: ${motivo.replace(/[\r\n]+/g, ' ')}]`
+  } else if (input.km_origem !== undefined) {
+    throw new Error('Origem do KM invalida.')
+  }
+  const observacoesComFonteKm = [input.observacoes_gerais?.trim(), evidenciaKm].filter(Boolean).join('\n') || null
+
   const perfilId =
     input.checklist_perfil_id ??
     veiculoConfiguracao
       .checklist_perfil_id ??
     null
+
+  if (
+    input.checklist_perfil_id &&
+    input.checklist_perfil_id !== veiculoConfiguracao.checklist_perfil_id
+  ) {
+    throw new Error(
+      'O perfil informado no checklist nao corresponde ao perfil atual do veiculo.'
+    )
+  }
+
+  if (perfilId) {
+    await assertPerfilChecklistAutorizado(perfilId)
+  }
 
 
   const naturezaEfetiva:
@@ -1712,7 +1819,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       tipo: input.tipo as never,
       status: 'concluido' as never,
       km: input.km || null,
-      observacoes_gerais: input.observacoes_gerais || null,
+      observacoes_gerais: observacoesComFonteKm,
       responsavel_id: user.id,
       data_inicio: input.offline?.started_at ?? new Date().toISOString(),
       data_conclusao: input.offline?.finalized_at ?? new Date().toISOString(),
@@ -2872,120 +2979,93 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
 
     // 10. Vincula o motorista ao veículo, se informado
     if (input.motorista_id) {
-
-      const hoje =
-        new Date()
-          .toISOString()
-          .split('T')[0]
-
-
       const {
-        data: vinculoAtual,
-        error: errVinculoAtual,
-      } =
-        await supabase
-          .from(
-            'veiculo_motorista_vinculos'
-          )
-          .select(
-            'id, motorista_id'
-          )
-          .eq(
-            'veiculo_id',
-            input.veiculo_id
-          )
-          .eq(
-            'ativo',
-            true
-          )
-          .order(
-            'data_inicio',
-            {
-              ascending: false,
-            }
-          )
-          .limit(1)
-          .maybeSingle()
+        data: motoristaSelecionado,
+        error: errMotoristaSelecionado,
+      } = await supabase
+        .from('motoristas')
+        .select('id')
+        .eq('id', input.motorista_id)
+        .eq('status', 'ativo')
+        .maybeSingle()
 
-
-      if (errVinculoAtual) {
-
+      if (errMotoristaSelecionado) {
         throw new Error(
-          `Erro ao consultar motorista atual: ${errVinculoAtual.message}`
+          `Erro ao validar motorista selecionado: ${errMotoristaSelecionado.message}`
         )
       }
 
-
-      /*
-       * Só existe fato novo na linha de vida quando
-       * o motorista realmente muda.
-       */
-      if (
-        vinculoAtual?.motorista_id !==
-        input.motorista_id
-      ) {
-
-        const {
-          error: errEncerrarVinculo,
-        } =
-          await supabase
-            .from(
-              'veiculo_motorista_vinculos'
-            )
-            .update({
-              ativo:
-                false,
-
-              data_fim:
-                hoje,
-            })
-            .eq(
-              'veiculo_id',
-              input.veiculo_id
-            )
-            .eq(
-              'ativo',
-              true
-            )
-
-
-        if (errEncerrarVinculo) {
-
-          throw new Error(
-            `Erro ao encerrar vínculo anterior: ${errEncerrarVinculo.message}`
-          )
-        }
-
-
-        const {
-          error: errNovoVinculo,
-        } =
-          await supabase
-            .from(
-              'veiculo_motorista_vinculos'
-            )
-            .insert({
-              veiculo_id:
-                input.veiculo_id,
-
-              motorista_id:
-                input.motorista_id,
-
-              data_inicio:
-                hoje,
-
-              ativo:
-                true,
-            })
-
-
-        if (errNovoVinculo) {
-
-          throw new Error(
-            `Erro ao vincular motorista: ${errNovoVinculo.message}`
-          )
-        }
+      if (!motoristaSelecionado) {
+        throw new Error('O motorista informado não está ativo ou não existe.')
       }
+
+      const hoje = new Date().toISOString().split('T')[0]
+      const admin = createAdminClient()
+
+      await synchronizeVehicleDriverLink(
+        {
+          async findActive(vehicleId) {
+            const { data, error } = await admin
+              .from('veiculo_motorista_vinculos')
+              .select('id, motorista_id')
+              .eq('veiculo_id', vehicleId)
+              .eq('ativo', true)
+              .order('data_inicio', { ascending: false })
+              .limit(1)
+              .maybeSingle()
+
+            if (error) {
+              throw new Error(
+                `Erro ao consultar motorista atual: ${error.message}`
+              )
+            }
+
+            return data
+              ? {
+                  id: data.id,
+                  motoristaId: data.motorista_id,
+                }
+              : null
+          },
+
+          async closeActive(vehicleId, endDate) {
+            const { error } = await admin
+              .from('veiculo_motorista_vinculos')
+              .update({
+                ativo: false,
+                data_fim: endDate,
+              })
+              .eq('veiculo_id', vehicleId)
+              .eq('ativo', true)
+
+            if (error) {
+              throw new Error(
+                `Erro ao encerrar vínculo anterior: ${error.message}`
+              )
+            }
+          },
+
+          async createActive({ vehicleId, driverId, startDate }) {
+            const { error } = await admin
+              .from('veiculo_motorista_vinculos')
+              .insert({
+                veiculo_id: vehicleId,
+                motorista_id: driverId,
+                data_inicio: startDate,
+                ativo: true,
+              })
+
+            if (error) {
+              throw new Error(`Erro ao vincular motorista: ${error.message}`)
+            }
+          },
+        },
+        {
+          vehicleId: input.veiculo_id,
+          driverId: input.motorista_id,
+          date: hoje,
+        }
+      )
     }
 
     revalidatePath('/checklists')
@@ -3382,6 +3462,23 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   }
 }
 
+// Erros esperados de uma Server Action devem ser retornados como estado. Em
+// produção, exceções lançadas pelo servidor são deliberadamente ocultadas pelo
+// Next.js e chegam ao navegador apenas com um digest.
+export async function finalizarChecklistOnline(input: FinalizarChecklistInput) {
+  try {
+    const data = await finalizarChecklist(input)
+    return { ok: true as const, data }
+  } catch (error) {
+    console.error('[finalizarChecklistOnline] falha na finalização', error)
+
+    return {
+      ok: false as const,
+      error: publicChecklistFinalizationError(error),
+    }
+  }
+}
+
 // Server Actions ocultam mensagens de exceção em builds de produção. O motor
 // offline precisa do código operacional para distinguir retry, autenticação e
 // conflito sem perder o payload congelado, por isso o envelope é explícito.
@@ -3412,25 +3509,41 @@ export async function finalizarChecklistOffline(input: FinalizarChecklistInput) 
 // LISTAGEM E DETALHES
 // ============================================================
 
-export async function listarChecklists(filtros?: { veiculo_id?: string; tipo?: string }) {
+export async function listarChecklists(filtros?: {
+  veiculo_id?: string
+  veiculo_ids?: string[]
+  tipo?: string
+}) {
+  if (filtros?.veiculo_ids && filtros.veiculo_ids.length === 0) return []
+
   const supabase = await createClient()
 
-  let query = supabase
-    .from('checklists')
-    .select(`
-      id, tipo, status, km, data_inicio, data_conclusao,
-      veiculos(id, placa, codigo_frota, tipo),
-      motoristas(id, nome, matricula)
-    `)
-    .order('data_conclusao', { ascending: false, nullsFirst: false })
-    .limit(100)
+  const lotes = filtros?.veiculo_ids
+    ? dividirIdsVeiculos(filtros.veiculo_ids)
+    : [null]
+  const resultados = await Promise.all(lotes.map(async (ids) => {
+    let query = supabase
+      .from('checklists')
+      .select(`
+        id, tipo, status, km, data_inicio, data_conclusao,
+        veiculos(id, placa, codigo_frota, tipo),
+        motoristas(id, nome, matricula)
+      `)
+      .order('data_conclusao', { ascending: false, nullsFirst: false })
+      .limit(100)
 
-  if (filtros?.veiculo_id) query = query.eq('veiculo_id', filtros.veiculo_id)
-  if (filtros?.tipo) query = query.eq('tipo', filtros.tipo)
+    if (filtros?.veiculo_id) query = query.eq('veiculo_id', filtros.veiculo_id)
+    if (ids) query = query.in('veiculo_id', ids)
+    if (filtros?.tipo) query = query.eq('tipo', filtros.tipo)
+    return query
+  }))
 
-  const { data, error } = await query
-  if (error) throw new Error(error.message)
-  return data ?? []
+  const falha = resultados.find((resultado) => resultado.error)?.error
+  if (falha) throw new Error(`Erro ao listar checklists: ${falha.code ?? 'consulta'}: ${falha.message}`)
+  return resultados
+    .flatMap((resultado) => resultado.data ?? [])
+    .sort((a, b) => new Date(b.data_conclusao ?? 0).getTime() - new Date(a.data_conclusao ?? 0).getTime())
+    .slice(0, 100)
 }
 
 export async function buscarChecklistCompleto(checklistId: string) {

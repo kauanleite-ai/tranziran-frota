@@ -2,6 +2,7 @@
 
 import { dadosParaIniciarChecklist } from '@/lib/actions/checklists'
 import { listarFotosBasePerfil } from '@/lib/actions/checklist-base'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 import { createClient } from '@/lib/supabase/server'
 import {
   OFFLINE_SNAPSHOT_FORMAT,
@@ -25,20 +26,15 @@ export async function prepararSnapshotChecklistOffline(
     throw new Error('Sessão inválida. Entre novamente antes de preparar o offline.')
   }
 
-  const [perfilResult, veiculosResult, motoristasResult, permissoesResult] =
+  const veiculosAutorizados = await listarVeiculosChecklistAutorizados()
+
+  const [perfilResult, motoristasResult, permissoesResult] =
     await Promise.all([
       supabase
         .from('usuarios_perfis')
         .select('nome, email, perfil, ativo')
         .eq('user_id', user.id)
         .maybeSingle(),
-      supabase
-        .from('veiculos')
-        .select(
-          'id, placa, codigo_frota, tipo, km_atual, checklist_base_concluido, checklist_perfil_id'
-        )
-        .eq('status', 'ativo')
-        .order('placa'),
       supabase
         .from('motoristas')
         .select('id, nome, matricula')
@@ -61,7 +57,6 @@ export async function prepararSnapshotChecklistOffline(
   if (perfilResult.error || !perfilResult.data || !perfilResult.data.ativo) {
     throw new Error('O perfil do usuário está ausente ou inativo.')
   }
-  if (veiculosResult.error) throw new Error(veiculosResult.error.message)
   if (motoristasResult.error) throw new Error(motoristasResult.error.message)
   if (permissoesResult.error) throw new Error(permissoesResult.error.message)
 
@@ -92,7 +87,7 @@ export async function prepararSnapshotChecklistOffline(
         pode_aprovar: permissao.pode_aprovar,
       }
     }),
-    vehicles: (veiculosResult.data ?? []) as OfflineSnapshotPayload['vehicles'],
+    vehicles: veiculosAutorizados as OfflineSnapshotPayload['vehicles'],
     drivers: (motoristasResult.data ?? []) as OfflineSnapshotPayload['drivers'],
     checklist: configuracao as unknown as OfflineSnapshotPayload['checklist'],
     base_photo_slots: basePhotoSlots,

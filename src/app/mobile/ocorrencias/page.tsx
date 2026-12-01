@@ -7,6 +7,7 @@ import {
 import { listarOcorrencias } from '@/lib/actions/ocorrencias'
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MobileShell } from '@/components/system/mobile/MobileShell'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 
 type OcorrenciaMobile = {
   id: string
@@ -91,10 +92,11 @@ function formatarStatus(valor: string) {
 }
 
 export default async function MobileOcorrenciasPage() {
-  const dados = await listarOcorrencias().catch(() => [])
-
-  const ocorrencias =
-    (dados ?? []) as unknown as OcorrenciaMobile[]
+  const veiculos = await listarVeiculosChecklistAutorizados()
+  const dados = await listarOcorrencias({
+    veiculo_ids: veiculos.map((veiculo) => veiculo.id),
+  }).catch(() => [])
+  const ocorrencias = (dados ?? []) as unknown as OcorrenciaMobile[]
 
   const ativas = ocorrencias.filter((ocorrencia) => !encerrada(ocorrencia))
   const finalizadas = ocorrencias.filter(encerrada)

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react'
 
 import {
-  finalizarChecklist,
+  finalizarChecklistOnline,
   type PendenciaAtivaChecklist,
   type RespostaItemInput,
 } from '@/lib/actions/checklists'
@@ -158,6 +158,10 @@ interface Props {
   km:
     number
 
+  kmOrigem: 'questar' | 'manual' | 'nao_aplica'
+  kmLeituraId: string | null
+  kmJustificativa: string
+
   templateVersionId:
     string
 
@@ -204,6 +208,9 @@ export function MobileChecklistWizard({
   motoristaId,
   tipo,
   km,
+  kmOrigem,
+  kmLeituraId,
+  kmJustificativa,
   templateVersionId,
   checklistPerfilId,
   perfilCodigo,
@@ -1353,8 +1360,8 @@ if (!categoriaAtual) {
         )
 
 
-      const resultado =
-        await finalizarChecklist({
+      const finalizacao =
+        await finalizarChecklistOnline({
 
           veiculo_id:
             veiculoId,
@@ -1375,6 +1382,9 @@ if (!categoriaAtual) {
           tipo,
 
           km,
+          km_origem: kmOrigem,
+          km_leitura_id: kmLeituraId ?? undefined,
+          km_justificativa: kmOrigem === 'manual' ? kmJustificativa : undefined,
 
           observacoes_gerais:
             observacoesGerais ||
@@ -1471,6 +1481,17 @@ respostas:
               ),
 
           })
+
+
+      if (!finalizacao.ok) {
+        toastError(finalizacao.error)
+        setFinalizando(false)
+        return
+      }
+
+
+      const resultado =
+        finalizacao.data
 
 
       const validacoesComErro =
@@ -1844,7 +1865,7 @@ respostas:
                 "
               >
                 {
-                  km.toLocaleString(
+                  kmOrigem === 'nao_aplica' ? 'Não se aplica' : km.toLocaleString(
                     'pt-BR'
                   )
                 }

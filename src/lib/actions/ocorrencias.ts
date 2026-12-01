@@ -10,6 +10,7 @@ import {
 } from '@/lib/email/safety'
 import nodemailer from 'nodemailer'
 import { randomUUID } from 'crypto'
+import { dividirIdsVeiculos } from '@/lib/dividir-ids-veiculos'
 
 // ============================================================
 // TIPOS
@@ -20,6 +21,7 @@ export type FiltrosOcorrencia = {
   gravidade?: string
   responsavel?: string
   veiculo_id?: string
+  veiculo_ids?: string[]
   empresa_id?: string
   busca?: string
 }
@@ -585,47 +587,56 @@ async function encaminharOcorrenciaParaManutencaoSeguro(
 // ============================================================
 
 export async function listarOcorrencias(filtros?: FiltrosOcorrencia) {
+  if (filtros?.veiculo_ids && filtros.veiculo_ids.length === 0) return []
+
   const supabase = await createClient()
 
-  let query = supabase
-    .from('ocorrencias')
-    .select(`
-      id,
-      numero,
-      descricao,
-      gravidade,
-      responsavel,
-      prazo,
-      status,
-      status_tratativa,
-      bloqueante,
-      email_status,
-      email_enviado_em,
-      data_entrada_oficina,
-      data_saida_oficina,
-      criado_em,
-      data_resolucao,
-      checklist_id,
-      auditoria_id,
-      item_id,
-      veiculo_id
-    `)
-    .order('criado_em', { ascending: false })
-    .limit(200)
+  const lotes = filtros?.veiculo_ids
+    ? dividirIdsVeiculos(filtros.veiculo_ids)
+    : [null]
+  const resultados = await Promise.all(lotes.map(async (ids) => {
+    let query = supabase
+      .from('ocorrencias')
+      .select(`
+        id,
+        numero,
+        descricao,
+        gravidade,
+        responsavel,
+        prazo,
+        status,
+        status_tratativa,
+        bloqueante,
+        email_status,
+        email_enviado_em,
+        data_entrada_oficina,
+        data_saida_oficina,
+        criado_em,
+        data_resolucao,
+        checklist_id,
+        auditoria_id,
+        item_id,
+        veiculo_id
+      `)
+      .order('criado_em', { ascending: false })
+      .limit(200)
 
-  if (filtros?.status) query = query.eq('status', filtros.status)
-  if (filtros?.gravidade) query = query.eq('gravidade', filtros.gravidade)
-  if (filtros?.responsavel) query = query.eq('responsavel', filtros.responsavel)
-  if (filtros?.veiculo_id) query = query.eq('veiculo_id', filtros.veiculo_id)
+    if (filtros?.status) query = query.eq('status', filtros.status)
+    if (filtros?.gravidade) query = query.eq('gravidade', filtros.gravidade)
+    if (filtros?.responsavel) query = query.eq('responsavel', filtros.responsavel)
+    if (filtros?.veiculo_id) query = query.eq('veiculo_id', filtros.veiculo_id)
+    if (ids) query = query.in('veiculo_id', ids)
+    return query
+  }))
 
-  const { data, error } = await query
+  const falha = resultados.find((resultado) => resultado.error)?.error
+  if (falha) throw new Error(`Erro ao listar ocorrencias: ${falha.code ?? 'consulta'}: ${falha.message}`)
 
-  if (error) throw new Error(error.message)
+  const base = resultados.flatMap((resultado) => (resultado.data ?? []) as OcorrenciaBase[])
+    .sort((a, b) => new Date(b.criado_em).getTime() - new Date(a.criado_em).getTime())
+    .slice(0, 200)
 
-  let ocorrencias = await enriquecerOcorrencias(
-    supabase,
-    (data ?? []) as OcorrenciaBase[]
-  )
+  let ocorrencias = await enriquecerOcorrencias(supabase, base)
 
   if (filtros?.busca) {
     const termo = filtros.busca.toLowerCase().trim()

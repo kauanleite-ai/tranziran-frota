@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { mobileLanding } from '@/lib/mobile-access'
 
 export default async function Home() {
   const supabase = await createClient()
@@ -13,13 +14,12 @@ export default async function Home() {
 
   const { data: perfil } = await supabase
     .from('usuarios_perfis')
-    .select('perfil')
+    .select('perfil, somente_mobile')
     .eq('user_id', user.id)
     .maybeSingle()
 
-  if (perfil?.perfil === 'motorista') {
+  if (perfil?.somente_mobile) {
     redirect('/mobile')
   }
-
-  redirect('/dashboard')
+  redirect(mobileLanding(perfil?.perfil ?? null, false))
 }

@@ -98,6 +98,16 @@ export interface UsuarioPerfil {
   empresa_id: string | null
   unidade_id: string | null
   ativo: boolean
+  somente_mobile: boolean
+  criado_em: string
+  atualizado_em: string
+}
+
+export interface UsuarioChecklistPerfil {
+  id: string
+  user_id: string
+  checklist_perfil_id: string
+  ativo: boolean
   criado_em: string
   atualizado_em: string
 }
@@ -539,6 +549,7 @@ export interface Database {
       empresas: Table<Empresa>
       unidades: Table<Unidade>
       usuarios_perfis: Table<UsuarioPerfil>
+      usuario_checklist_perfis: Table<UsuarioChecklistPerfil>
       motoristas: Table<Motorista>
       veiculos: Table<Veiculo>
       veiculo_motorista_vinculos: Table<VeiculoMotoristaVinculo>
@@ -571,6 +582,24 @@ export interface Database {
       get_user_perfil: { Args: Record<string, never>; Returns: PerfilUsuario | null }
       get_user_empresa_id: { Args: Record<string, never>; Returns: string | null }
       is_admin_or_frota: { Args: Record<string, never>; Returns: boolean }
+      usuario_tem_acesso_perfil_checklist: {
+        Args: { p_checklist_perfil_id: string }
+        Returns: boolean
+      }
+      listar_perfis_checklist_autorizados: {
+        Args: Record<string, never>
+        Returns: Array<{
+          perfil_id: string
+          perfil_codigo: string
+          perfil_nome: string
+          perfil_descricao: string | null
+          perfil_ordem: number
+          layout_mobile: string
+          template_id: string
+          template_codigo: string
+          template_nome: string
+        }>
+      }
     }
     Enums: {
       perfil_usuario: PerfilUsuario

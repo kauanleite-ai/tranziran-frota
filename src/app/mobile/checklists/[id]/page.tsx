@@ -1,7 +1,9 @@
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
 import { CheckCircle2, ClipboardList, Gauge, Truck, UserRound } from 'lucide-react'
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { buscarChecklistCompleto } from '@/lib/actions/checklists'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 
 const respostaLabel: Record<string, string> = {
   ok: 'OK',
@@ -16,9 +18,15 @@ interface Props { params: Promise<{ id: string }> }
 
 export default async function MobileChecklistDetalhePage({ params }: Props) {
   const { id } = await params
-  const { checklist, respostas } = await buscarChecklistCompleto(id)
+  const [{ checklist, respostas }, authorizedVehicles] = await Promise.all([
+    buscarChecklistCompleto(id),
+    listarVeiculosChecklistAutorizados(),
+  ])
   const veiculo = Array.isArray(checklist.veiculos) ? checklist.veiculos[0] : checklist.veiculos
   const motorista = Array.isArray(checklist.motoristas) ? checklist.motoristas[0] : checklist.motoristas
+  if (!veiculo || !authorizedVehicles.some((item) => item.id === veiculo.id)) {
+    notFound()
+  }
 
   const naoOk = respostas.filter((resposta) => resposta.resposta === 'nao_ok').length
 

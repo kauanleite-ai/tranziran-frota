@@ -35,6 +35,7 @@ import {
 
 type Props = {
   dados: DadosUsuariosAcessos
+  editorOnly?: boolean
 }
 
 type CampoPermissao =
@@ -641,6 +642,7 @@ function EditorUsuario({
 
 export function UsuariosAcessosCliente({
   dados,
+  editorOnly = false,
 }: Props) {
   const router =
     useRouter()
@@ -796,7 +798,7 @@ export function UsuariosAcessosCliente({
                 </div>
               </div>
 
-              <Button
+              {!editorOnly && <Button
                 size="sm"
                 onClick={() =>
                   setModalNovoUsuario(true)
@@ -805,7 +807,7 @@ export function UsuariosAcessosCliente({
               >
                 <Plus className="h-4 w-4" />
                 Novo usuário
-              </Button>
+              </Button>}
 
               <div className="relative mt-3">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />

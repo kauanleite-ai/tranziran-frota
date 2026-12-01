@@ -15,7 +15,6 @@ import {
   Search,
   ShieldAlert,
   Truck,
-  UserRound,
 } from 'lucide-react'
 
 import {
@@ -30,6 +29,7 @@ import {
 import {
   MobileChecklistWizard,
 } from './MobileChecklistWizard'
+import { MobileDriverPicker } from './MobileDriverPicker'
 
 import {
   TIPO_VEICULO_LABEL,
@@ -65,6 +65,10 @@ type Veiculo = {
     string
 
   bloqueio_motivo?:
+    string |
+    null
+
+  motorista_sugerido_id?:
     string |
     null
 }
@@ -220,6 +224,10 @@ type WizardData = {
   km:
     number
 
+  kmOrigem: 'questar' | 'manual' | 'nao_aplica'
+  kmLeituraId: string | null
+  kmJustificativa: string
+
   templateVersionId:
     string
 
@@ -350,6 +358,11 @@ export function MobileChecklistClient({
   ] =
     useState('')
 
+
+  const [kmOrigem, setKmOrigem] = useState<'questar' | 'manual' | 'nao_aplica'>('manual')
+  const [kmLeituraId, setKmLeituraId] = useState<string | null>(null)
+  const [kmCapturadoEm, setKmCapturadoEm] = useState<string | null>(null)
+  const [kmJustificativa, setKmJustificativa] = useState('')
 
   const [
     carregando,
@@ -533,6 +546,11 @@ export function MobileChecklistClient({
       id
     )
 
+    setMotoristaId(
+      veiculo?.motorista_sugerido_id ??
+      ''
+    )
+
     setConfiguracao(
       null
     )
@@ -547,13 +565,11 @@ export function MobileChecklistClient({
     }
 
 
-    setKm(
-      veiculo.km_atual
-        ? String(
-            veiculo.km_atual
-          )
-        : ''
-    )
+    setKm('')
+    setKmOrigem('manual')
+    setKmLeituraId(null)
+    setKmCapturadoEm(null)
+    setKmJustificativa('')
 
 
     setCarregandoConfiguracao(
@@ -579,6 +595,25 @@ export function MobileChecklistClient({
           id
         )
 
+
+      // Só preenche automaticamente quando há leitura Questar válida
+      // e auditável. O KM do cadastro isoladamente nao é fonte automática.
+      if (resultado.perfil.codigo === 'carreta_p4') {
+        setKm('0')
+        setKmOrigem('nao_aplica')
+        setKmLeituraId(null)
+        setKmCapturadoEm(null)
+      } else if (resultado.leitura_km) {
+        setKm(String(resultado.leitura_km.km))
+        setKmOrigem('questar')
+        setKmLeituraId(resultado.leitura_km.id)
+        setKmCapturadoEm(resultado.leitura_km.capturado_em)
+      } else {
+        setKm('')
+        setKmOrigem('manual')
+        setKmLeituraId(null)
+        setKmCapturadoEm(null)
+      }
 
       setConfiguracao({
 
@@ -664,12 +699,17 @@ export function MobileChecklistClient({
     ) {
 
       toastError(
-        'Selecione o veículo e informe o KM atual.'
+        'Selecione o veículo e aguarde o KM automático ou informe a exceção manual.'
       )
 
       return
     }
 
+
+    if (kmOrigem === 'manual' && (kmJustificativa.trim().length < 10 || kmJustificativa.length > 300)) {
+      toastError('Informe uma justificativa de 10 a 300 caracteres para usar o KM manual.')
+      return
+    }
 
     if (
       !configuracao
@@ -775,9 +815,11 @@ export function MobileChecklistClient({
             .contexto_nome,
 
         km:
-          Number(
-            km
-          ),
+          Number(km),
+
+        kmOrigem,
+        kmLeituraId,
+        kmJustificativa: kmOrigem === 'manual' ? kmJustificativa.trim() : '',
 
         templateVersionId:
           resultado
@@ -1612,97 +1654,18 @@ export function MobileChecklistClient({
               }
 
 
-              <label className="block">
-
-                <span
-                  className="
-                    mb-1.5
-                    flex items-center
-                    gap-1.5
-                    text-xs
-                    font-semibold
-                    text-ink-secondary
-                  "
-                >
-
-                  <UserRound
-                    className="h-3.5 w-3.5"
-                    strokeWidth={1.75}
-                  />
-
-                  Motorista
-
-                </span>
+              <MobileDriverPicker
+                drivers={motoristas}
+                value={motoristaId}
+                onChange={setMotoristaId}
+              />
 
 
-                <select
-                  value={
-                    motoristaId
-                  }
-                  onChange={
-                    (
-                      event
-                    ) =>
-                      setMotoristaId(
-                        event
-                          .target
-                          .value
-                      )
-                  }
-                  className="
-                    min-h-touch
-                    w-full
-                    rounded-[8px]
-                    border
-                    border-line-strong
-                    bg-white
-                    px-3
-                    text-base
-                    text-ink
-                    outline-none
-                    focus:border-navy-700
-                    focus:ring-2
-                    focus:ring-navy-700/10
-                  "
-                >
-
-                  <option value="">
-                    Sem motorista informado
-                  </option>
-
-
-                  {
-                    motoristas.map(
-                      (
-                        motorista
-                      ) => (
-
-                        <option
-                          key={
-                            motorista.id
-                          }
-                          value={
-                            motorista.id
-                          }
-                        >
-                          {
-                            motorista.nome
-                          }
-                          {' · '}
-                          {
-                            motorista.matricula
-                          }
-                        </option>
-                      )
-                    )
-                  }
-
-                </select>
-
-              </label>
-
-
-              <label className="block">
+              {kmOrigem === 'nao_aplica' ? (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+                  Carreta P4 não possui hodômetro próprio. KM não se aplica a este checklist.
+                </div>
+              ) : <label className="block">
 
                 <span
                   className="
@@ -1720,7 +1683,7 @@ export function MobileChecklistClient({
                     strokeWidth={1.75}
                   />
 
-                  KM atual
+                  {kmOrigem === 'questar' ? 'KM automático — Questar' : 'KM manual — exceção'}
 
                 </span>
 
@@ -1730,15 +1693,12 @@ export function MobileChecklistClient({
                     km
                   }
                   onChange={
-                    (
-                      event
-                    ) =>
-                      setKm(
-                        event
-                          .target
-                          .value
-                      )
+                    (event) => {
+                      if (kmOrigem === 'manual') setKm(event.target.value)
+                    }
                   }
+                  readOnly={kmOrigem === 'questar'}
+                  aria-readonly={kmOrigem === 'questar'}
                   type="number"
                   inputMode="numeric"
                   min={0}
@@ -1763,7 +1723,23 @@ export function MobileChecklistClient({
                   "
                 />
 
-              </label>
+                {kmOrigem === 'questar' ? (
+                  <p className="mt-2 text-xs text-slate-600">
+                    Leitura validada pela Questar em {kmCapturadoEm ? new Date(kmCapturadoEm).toLocaleString('pt-BR') : 'data não disponível'}.
+                    Na finalização, o sistema conferirá se há leitura mais recente antes de registrar o KM.
+                  </p>
+                ) : (
+                  <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-xs font-semibold text-amber-900">Telemetria indisponível ou desatualizada</p>
+                    <p className="mt-1 text-xs text-amber-900">Use o KM do painel apenas como exceção justificada. Não será apresentado como leitura automática.</p>
+                    <label className="mt-3 block text-xs font-semibold text-amber-900" htmlFor="km-justificativa">Motivo da exceção *</label>
+                    <textarea id="km-justificativa" value={kmJustificativa}
+                      onChange={(event) => setKmJustificativa(event.target.value)}
+                      maxLength={300} rows={2} placeholder="Ex.: sem sinal da Questar no veículo; KM lido no painel"
+                      className="mt-1 w-full rounded-lg border border-amber-300 bg-white p-2 text-sm text-slate-900" />
+                  </div>
+                )}
+              </label>}
 
 
               <button

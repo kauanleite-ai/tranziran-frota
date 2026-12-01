@@ -1,11 +1,24 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { groupsFromProfiles } from '@/lib/mobile-checklist-groups'
+import { dividirIdsVeiculos } from '@/lib/dividir-ids-veiculos'
+import {
+  listarPerfisChecklistAutorizados,
+  listarVeiculosChecklistAutorizados,
+} from '@/lib/actions/checklist-profile-access'
+import { podeGerenciarUsuariosMobile } from '@/lib/actions/gestao-usuarios'
+import { MobileAccountMenu } from '@/components/mobile/MobileAccountMenu'
+import { OfflineStatusBar } from '@/components/offline/OfflineStatusBar'
+import { TIPO_CHECKLIST_LABEL } from '@/lib/constants'
 
 import {
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
   ClipboardCheck,
   History,
   LayoutDashboard,
+  Plus,
   Search,
   Truck,
   UserRound,
@@ -18,6 +31,27 @@ import {
 import {
   MobileShell,
 } from '@/components/system/mobile/MobileShell'
+
+type RecentChecklist = {
+  id: string
+  tipo: string
+  status: string
+  data_inicio: string
+  data_conclusao: string | null
+  veiculos: {
+    placa: string
+    codigo_frota: string | null
+  } | null
+}
+
+function formatMobileDate(value: string | null) {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(value))
+}
 
 
 export default async function MobileHomePage() {
@@ -35,111 +69,96 @@ export default async function MobileHomePage() {
       .auth
       .getUser()
 
+  if (!user) redirect('/login')
 
-  const [
-    {
-      data:
-        perfil,
-    },
+  const [perfilResult, authorizedProfiles, authorizedVehicles] = await Promise.all([
+    supabase
+      .from('usuarios_perfis')
+      .select('nome, perfil, somente_mobile')
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    listarPerfisChecklistAutorizados(),
+    listarVeiculosChecklistAutorizados(),
+  ])
 
-    {
-      count:
-        veiculosAtivos,
-    },
+  if (perfilResult.error || !perfilResult.data) {
+    throw new Error('Não foi possível carregar o perfil mobile.')
+  }
 
-    {
-      count:
-        semBase,
-    },
+  const perfil = perfilResult.data
+  const groups = groupsFromProfiles(authorizedProfiles)
+  const vehicleIds = authorizedVehicles.map((vehicle) => vehicle.id)
+  const veiculosAtivos = authorizedVehicles.length
+  const semBase = authorizedVehicles.filter(
+    (vehicle) => !vehicle.checklist_base_concluido
+  ).length
+  const canManageUsers = perfil.somente_mobile
+    ? await podeGerenciarUsuariosMobile()
+    : false
 
-    {
-      count:
-        ocorrencias,
-    },
-  ] =
-    await Promise.all([
+  let ocorrencias: number | null = 0
+  let recentChecklists: RecentChecklist[] = []
+  let recentChecklistsError = false
 
-      supabase
-        .from(
-          'usuarios_perfis'
+  if (vehicleIds.length > 0) {
+    // A conta administrativa tem centenas de veiculos: um unico .in() com
+    // todos os UUIDs ultrapassa o tamanho de URL aceito por alguns gateways.
+    // As consultas continuam restritas aos veiculos previamente autorizados.
+    // O admin completo ja possui visibilidade global das linhas. Nao
+    // precisa retransmitir as 556 placas como filtro em 8 requisicoes
+    // separadas. Usuarios restritos continuam limitados aos IDs autorizados.
+    const adminGlobal = perfil.perfil === 'admin' && !perfil.somente_mobile
+    const lotes: Array<string[] | null> = adminGlobal
+      ? [null]
+      : dividirIdsVeiculos(vehicleIds)
+
+    const resultados = await Promise.all(lotes.map(async (ids) => {
+      const ocorrenciasQuery = supabase
+        .from('ocorrencias')
+        .select('id', { count: 'exact', head: true })
+        .in('status', ['aberta', 'em_analise', 'aguardando_manutencao'])
+      const checklistsQuery = supabase
+        .from('checklists')
+        .select(`
+          id, tipo, status, data_inicio, data_conclusao,
+          veiculos(placa, codigo_frota)
+        `)
+        .order('data_conclusao', { ascending: false, nullsFirst: false })
+        .limit(5)
+
+      const [ocorrenciasResult, checklistsResult] = await Promise.all([
+        ids ? ocorrenciasQuery.in('veiculo_id', ids) : ocorrenciasQuery,
+        ids ? checklistsQuery.in('veiculo_id', ids) : checklistsQuery,
+      ])
+      return { ocorrenciasResult, checklistsResult }
+    }))
+
+    const falhasOcorrencias = resultados.flatMap((resultado) =>
+      resultado.ocorrenciasResult.error ? [resultado.ocorrenciasResult.error] : []
+    )
+    const falhasChecklists = resultados.flatMap((resultado) =>
+      resultado.checklistsResult.error ? [resultado.checklistsResult.error] : []
+    )
+    if (falhasOcorrencias.length) {
+      console.error('[trz-frota/mobile] Falha consultando ocorrencias:', falhasOcorrencias)
+      ocorrencias = null
+    } else {
+      ocorrencias = resultados.reduce((soma, resultado) =>
+        soma + (resultado.ocorrenciasResult.count ?? 0), 0
+      )
+    }
+    if (falhasChecklists.length) {
+      console.error('[trz-frota/mobile] Falha consultando checklists:', falhasChecklists)
+      recentChecklistsError = true
+    } else {
+      recentChecklists = resultados
+        .flatMap((resultado) => (resultado.checklistsResult.data ?? []) as unknown as RecentChecklist[])
+        .sort((a, b) =>
+          new Date(b.data_conclusao ?? 0).getTime() - new Date(a.data_conclusao ?? 0).getTime()
         )
-        .select(
-          'nome, perfil'
-        )
-        .eq(
-          'user_id',
-          user?.id
-        )
-        .maybeSingle(),
-
-
-      supabase
-        .from(
-          'veiculos'
-        )
-        .select(
-          '*',
-          {
-            count:
-              'exact',
-
-            head:
-              true,
-          }
-        )
-        .eq(
-          'status',
-          'ativo'
-        ),
-
-
-      supabase
-        .from(
-          'veiculos'
-        )
-        .select(
-          '*',
-          {
-            count:
-              'exact',
-
-            head:
-              true,
-          }
-        )
-        .eq(
-          'status',
-          'ativo'
-        )
-        .eq(
-          'checklist_base_concluido',
-          false
-        ),
-
-
-      supabase
-        .from(
-          'ocorrencias'
-        )
-        .select(
-          '*',
-          {
-            count:
-              'exact',
-
-            head:
-              true,
-          }
-        )
-        .in(
-          'status',
-          [
-            'aberta',
-            'em_analise',
-            'aguardando_manutencao',
-          ]
-        ),
-    ])
+        .slice(0, 5)
+    }
+  }
 
 
   const nome =
@@ -161,6 +180,7 @@ export default async function MobileHomePage() {
 
 
   const podeVerPainelAdmin =
+    !perfil.somente_mobile &&
     [
       'admin',
       'diretoria',
@@ -233,29 +253,25 @@ export default async function MobileHomePage() {
             </div>
 
 
-            <div
-              className="
-                grid h-10 w-10
-                shrink-0
-                place-items-center
-                rounded-full
-                bg-navy-50
-                text-sm
-                font-semibold
-                text-navy-800
-              "
-            >
-              {
-                primeiroNome
-                  .charAt(0)
-                  .toUpperCase()
-              }
-            </div>
+            {perfil.somente_mobile ? (
+              <MobileAccountMenu canManageUsers={canManageUsers} />
+            ) : (
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-navy-50 text-sm font-semibold text-navy-800">
+                {primeiroNome.charAt(0).toUpperCase()}
+              </div>
+            )}
 
           </div>
 
         </header>
 
+        <OfflineStatusBar compact />
+
+        {(ocorrencias === null || recentChecklistsError) && (
+          <p role="alert" className="mx-4 mt-3 rounded-[8px] border border-amber-200 bg-amber-50 px-3 py-3 text-xs text-amber-900">
+            Os indicadores recentes nao puderam ser consultados. Voce pode iniciar um checklist normalmente.
+          </p>
+        )}
 
         <div
           className="
@@ -339,6 +355,12 @@ export default async function MobileHomePage() {
                     Selecione o veículo, confirme o KM e execute a inspeção.
                   </p>
 
+                  {groups.length > 0 && (
+                    <p className="mt-2 text-[10px] font-medium text-navy-700">
+                      {groups.map((group) => group.label).join(' · ')}
+                    </p>
+                  )}
+
                 </div>
 
               </div>
@@ -363,7 +385,12 @@ export default async function MobileHomePage() {
                   active:bg-navy-900
                 "
               >
-                Iniciar checklist
+                <Plus
+                  className="h-4 w-4"
+                  strokeWidth={1.75}
+                />
+
+                Novo checklist
 
                 <ArrowRight
                   className="h-4 w-4"
@@ -373,6 +400,56 @@ export default async function MobileHomePage() {
 
             </div>
 
+          </section>
+
+
+          <section className="overflow-hidden rounded-[9px] border border-line bg-white">
+            <div className="flex items-center justify-between border-b border-line px-4 py-3">
+              <div>
+                <h2 className="text-sm font-semibold text-ink">Atividade recente</h2>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  Placas e checklists do seu escopo.
+                </p>
+              </div>
+              <Link href="/mobile/checklists" className="text-xs font-semibold text-navy-700">
+                Ver todos
+              </Link>
+            </div>
+
+            {recentChecklistsError ? (
+              <p className="px-4 py-6 text-center text-xs text-ink-muted">
+                Historico temporariamente indisponivel.
+              </p>
+            ) : recentChecklists.length === 0 ? (
+              <p className="px-4 py-6 text-center text-xs text-ink-muted">
+                Nenhum checklist registrado neste escopo.
+              </p>
+            ) : (
+              <div className="divide-y divide-line-soft">
+                {recentChecklists.map((checklist) => (
+                  <Link
+                    key={checklist.id}
+                    href={`/mobile/checklists/${checklist.id}`}
+                    className="flex min-h-[64px] items-center gap-3 px-4 py-3 active:bg-surface-subtle"
+                  >
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-state-ok" strokeWidth={1.75} />
+                    <span className="min-w-0 flex-1">
+                      <span className="tabular block truncate text-sm font-semibold text-ink">
+                        {checklist.veiculos?.placa ?? 'Veículo'}
+                      </span>
+                      <span className="mt-0.5 block truncate text-[11px] text-ink-muted">
+                        {TIPO_CHECKLIST_LABEL[
+                          checklist.tipo as keyof typeof TIPO_CHECKLIST_LABEL
+                        ] ?? checklist.tipo}
+                        {' · '}
+                        {formatMobileDate(checklist.data_conclusao ?? checklist.data_inicio)}
+                      </span>
+                    </span>
+                    <ArrowRight className="h-4 w-4 shrink-0 text-ink-faint" />
+                  </Link>
+                ))}
+              </div>
+            )}
           </section>
 
 
@@ -502,7 +579,7 @@ export default async function MobileHomePage() {
                   text-state-danger
                 "
               >
-                {ocorrencias ?? 0}
+                {ocorrencias === null ? '—' : ocorrencias}
               </p>
 
 
