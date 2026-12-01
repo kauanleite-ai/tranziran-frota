@@ -7,7 +7,10 @@ import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { useToast } from '@/components/ui/Toast'
 import { ItemLinha, type RespostaEmEdicao } from './ItemLinha'
-import { finalizarChecklist } from '@/lib/actions/checklists'
+import { enviarChecklistOnline } from '@/lib/enviar-checklist-online'
+import { MobileChecklistBasePhotos } from '@/components/mobile/MobileChecklistBasePhotos'
+import type { FotoBaseSlot } from '@/lib/actions/checklist-base'
+import type { FotoUploadResult } from '@/lib/storage'
 import type { RespostaItemInput } from '@/lib/actions/checklists'
 
 import {
@@ -52,6 +55,7 @@ interface Props {
   km: number
   templateVersionId: string
   categorias: Categoria[]
+  fotosBaseSlots: FotoBaseSlot[]
   veiculoResumo: {
     placa: string
     codigo_frota: string | null
@@ -66,7 +70,7 @@ interface Props {
 }
 
 export function ChecklistWizard({
-  veiculoId, motoristaId, perfilCodigo, tipo, km, templateVersionId, categorias,
+  veiculoId, motoristaId, perfilCodigo, tipo, km, templateVersionId, categorias, fotosBaseSlots,
   veiculoResumo, motoristaResumo, dataHoraInicio, onVoltar,
 }: Props) {
   const router = useRouter()
@@ -74,6 +78,8 @@ export function ChecklistWizard({
   const [passoAtual, setPassoAtual] = useState(0)
   const [finalizando, setFinalizando] = useState(false)
   const [observacoesGerais, setObservacoesGerais] = useState('')
+  const [fotosBase, setFotosBase] = useState<Record<string, FotoUploadResult[]>>({})
+  const [fotosBaseConcluidas, setFotosBaseConcluidas] = useState(tipo !== 'base')
 
   const [
     avariasVisuais,
@@ -104,7 +110,7 @@ export function ChecklistWizard({
   })
 
   // Identificador estável de sessão para organizar as fotos no Storage
-  const [sessaoId] = useState(() => Date.now().toString(36))
+  const [sessaoId] = useState(() => crypto.randomUUID())
   const pastaStorage = `${veiculoId}/${tipo}-${sessaoId}`
 
   const dataHoraFormatada = new Intl.DateTimeFormat('pt-BR', {
@@ -317,7 +323,8 @@ export function ChecklistWizard({
             : undefined,
       }))
 
-      const resultado = await finalizarChecklist({
+      const finalizacao = await enviarChecklistOnline({
+        checklist_id: sessaoId,
         veiculo_id: veiculoId,
         motorista_id: motoristaId || undefined,
         template_version_id: templateVersionId,
@@ -327,7 +334,12 @@ export function ChecklistWizard({
         avarias_visuais:
           avariasPayload,
         respostas: respostasPayload,
+        fotos_base: tipo === 'base' ? fotosBaseSlots.filter(slot => slot.obrigatoria)
+          .flatMap(slot => (fotosBase[slot.id] ?? []).slice(0, 1).map(foto => ({ ...foto, slot_id: slot.id })))
+          : undefined,
       })
+      if (!finalizacao.ok) throw new Error(finalizacao.error)
+      const resultado = finalizacao.data
 
       success('Checklist finalizado com sucesso! Próxima auditoria agendada.')
       router.push(`/checklists/${resultado.checklistId}`)
@@ -335,6 +347,22 @@ export function ChecklistWizard({
       toastError(err instanceof Error ? err.message : 'Erro ao finalizar checklist.')
       setFinalizando(false)
     }
+  }
+
+  if (!fotosBaseConcluidas) {
+    return (
+      <MobileChecklistBasePhotos
+        veiculoId={veiculoId}
+        placa={veiculoResumo.placa}
+        sessaoId={sessaoId}
+        slots={fotosBaseSlots}
+        fotos={fotosBase}
+        carregando={false}
+        onChange={(slotId, fotos) => setFotosBase(atuais => ({ ...atuais, [slotId]: fotos }))}
+        onContinuar={() => setFotosBaseConcluidas(true)}
+        onVoltar={onVoltar}
+      />
+    )
   }
 
   if (!categoriaAtual) return null

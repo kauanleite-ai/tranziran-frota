@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { createClient } from '@/lib/supabase/client'
 
 import {
   useRouter,
@@ -50,7 +51,7 @@ Record<
 > = {
 
   aberta:
-    'Pendente',
+    'Aberta',
 
   triagem:
     'Em análise',
@@ -66,6 +67,7 @@ Record<
 
   aguardando_validacao:
     'Aguardando validação',
+  resolvida: 'Resolvida',
 
   concluida:
     'Concluída',
@@ -89,9 +91,13 @@ Array<{
       'aberta',
 
     label:
-      'Pendente',
+      'Aberta',
   },
 
+  {
+    value: 'resolvida',
+    label: 'Resolvida',
+  },
   {
     value:
       'triagem',
@@ -431,7 +437,7 @@ export function DetalheOSCliente({
     useState<
       StatusOSDetalhe
     >(
-      dados.ordem.status
+      dados.ordem.status === 'resolvida' ? 'concluida' : dados.ordem.status
     )
 
 
@@ -441,6 +447,7 @@ export function DetalheOSCliente({
   ] =
     useState('')
 
+  const [evidencia, setEvidencia] = useState<File | null>(null)
 
   const [
     solucao,
@@ -485,6 +492,13 @@ export function DetalheOSCliente({
       'concluida' ||
     dados.ordem.status ===
       'cancelada'
+  const opcoesStatus = STATUS_TRATATIVA.filter(opcao => {
+    if (dados.ordem.status === 'resolvida') return opcao.value === 'concluida'
+    if (opcao.value === 'concluida') return false
+    return opcao.value !== 'resolvida' || dados.ordem.status === 'em_execucao'
+  })
+  const statusSelecionado = opcoesStatus.some(opcao => opcao.value === status)
+    ? status : (opcoesStatus[0]?.value ?? status)
 
 
   const moduloFrota =
@@ -559,18 +573,40 @@ export function DetalheOSCliente({
     iniciar(
       async () => {
 
+        let evidenciaPath: string | undefined
+        const supabase = createClient()
         try {
 
+          if (statusSelecionado === 'resolvida') {
+            if (!evidencia) throw new Error('Anexe a evidência da resolução.')
+            const extensoes: Record<string, string> = {
+              'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf',
+            }
+            const extensao = extensoes[evidencia.type]
+            if (!extensao || evidencia.size > 10 * 1024 * 1024) {
+              throw new Error('Use JPEG, PNG, WebP ou PDF de até 10 MB.')
+            }
+            const { data: { user } } = await supabase.auth.getUser()
+            if (!user) throw new Error('Entre novamente para enviar a evidência.')
+            const caminho = `${user.id}/${dados.ordem.id}/${crypto.randomUUID()}.${extensao}`
+            const upload = await supabase.storage.from('os-evidencias').upload(caminho, evidencia, {
+              contentType: evidencia.type, upsert: false,
+            })
+            if (upload.error) throw new Error('Não foi possível enviar a evidência.')
+            evidenciaPath = caminho
+          }
           await registrarTratativaOS({
             ordemId:
               dados.ordem.id,
 
-            status,
+            status: statusSelecionado,
 
             tratativa,
 
             solucao,
+            evidenciaPath,
           })
+          setEvidencia(null)
 
 
           setTratativa(
@@ -593,6 +629,7 @@ export function DetalheOSCliente({
           error
         ) {
 
+          if (evidenciaPath) await supabase.storage.from('os-evidencias').remove([evidenciaPath])
           setErro(
             error instanceof
               Error
@@ -1530,7 +1567,7 @@ export function DetalheOSCliente({
                           <select
                             id="status-os"
                             value={
-                              status
+                              statusSelecionado
                             }
                             onChange={
                               (
@@ -1551,7 +1588,7 @@ export function DetalheOSCliente({
                           >
 
                             {
-                              STATUS_TRATATIVA.map(
+                              opcoesStatus.map(
                                 (
                                   opcao
                                 ) => (
@@ -1631,8 +1668,8 @@ export function DetalheOSCliente({
 
 
                         {
-                          status ===
-                            'concluida' &&
+                          statusSelecionado ===
+                            'resolvida' &&
                           (
                             <div>
 
@@ -1682,6 +1719,14 @@ export function DetalheOSCliente({
                                   focus:ring-2
                                   focus:ring-navy-700/15
                                 "
+                              />
+                              <label htmlFor="evidencia-os" className="mt-3 block text-xs font-semibold text-ink-secondary">
+                                Evidência da resolução
+                              </label>
+                              <input id="evidencia-os" type="file" required
+                                accept="image/jpeg,image/png,image/webp,application/pdf"
+                                onChange={event => setEvidencia(event.target.files?.[0] ?? null)}
+                                className="mt-1.5 max-w-full text-sm"
                               />
 
                             </div>
@@ -1738,12 +1783,8 @@ export function DetalheOSCliente({
                               .length <
                               3 ||
                             (
-                              status ===
-                                'concluida' &&
-                              solucao
-                                .trim()
-                                .length <
-                                3
+                              statusSelecionado === 'resolvida' &&
+                              (solucao.trim().length < 3 || !evidencia)
                             )
                           }
                           onClick={
@@ -2013,6 +2054,12 @@ export function DetalheOSCliente({
                                     </p>
                                   )
                                 }
+                                {evento.status_novo === 'resolvida' && dados.ordem.evidencia_url && (
+                                  <a href={dados.ordem.evidencia_url} target="_blank" rel="noreferrer"
+                                    className="mt-1 inline-block text-xs font-medium text-navy-800 underline">
+                                    Abrir evidência da resolução
+                                  </a>
+                                )}
 
                               </div>
 

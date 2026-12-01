@@ -214,7 +214,12 @@ export async function runPendingSync(
         'rw',
         database.operations,
         database.checklists,
+        database.photos,
         async () => {
+          if (failure.message.includes('CHECKLIST_ROLLED_BACK:')) {
+            await database.photos.where('checklistId').equals(operation.checklistId)
+              .modify({ status: PHOTO_SYNC_STATUS.PENDING, uploadedAt: null, lastError: null })
+          }
           await database.operations.update(operation.id, {
             status,
             updatedAt: failedAt.toISOString(),

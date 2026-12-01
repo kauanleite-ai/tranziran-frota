@@ -1,0 +1,6 @@
+.env*
+!.env.example
+.backup*
+.tmp/
+.playwright-mcp/
+*.dump

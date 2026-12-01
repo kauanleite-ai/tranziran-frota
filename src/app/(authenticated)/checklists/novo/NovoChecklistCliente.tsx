@@ -5,6 +5,7 @@ import { Loader2, AlertCircle } from 'lucide-react'
 import { SeletorInicial } from '@/components/checklists/SeletorInicial'
 import { ChecklistWizard } from '@/components/checklists/ChecklistWizard'
 import { dadosParaIniciarChecklist } from '@/lib/actions/checklists'
+import { listarFotosBasePerfil, type FotoBaseSlot } from '@/lib/actions/checklist-base'
 import { useToast } from '@/components/ui/Toast'
 
 type Veiculo = {
@@ -32,6 +33,7 @@ type EstadoWizard = {
   km: number
   templateVersionId: string
   categorias: Categoria[]
+  fotosBaseSlots: FotoBaseSlot[]
   veiculoResumo: {
     placa: string
     codigo_frota: string | null
@@ -57,6 +59,10 @@ export function NovoChecklistCliente({ veiculos, motoristas, veiculoPreSeleciona
       const resultado = await dadosParaIniciarChecklist(dados.veiculoId)
       const veiculoSelecionado = veiculos.find((v) => v.id === dados.veiculoId)
       const motoristaSelecionado = motoristas.find((m) => m.id === dados.motoristaId) ?? null
+      const fotosBaseSlots = dados.tipo === 'base' ? await listarFotosBasePerfil(resultado.perfil.id) : []
+      if (dados.tipo === 'base' && fotosBaseSlots.filter(slot => slot.obrigatoria).length !== 10) {
+        throw new Error('O checklist-base precisa de dez posições de evidência configuradas.')
+      }
 
       setWizardData({
         veiculoId: dados.veiculoId,
@@ -66,6 +72,7 @@ export function NovoChecklistCliente({ veiculos, motoristas, veiculoPreSeleciona
         km: dados.km,
         templateVersionId: resultado.template_version_id,
         categorias: resultado.categorias as never,
+        fotosBaseSlots,
         veiculoResumo: {
           placa: veiculoSelecionado?.placa ?? resultado.veiculo.placa,
           codigo_frota: veiculoSelecionado?.codigo_frota ?? null,
@@ -102,6 +109,7 @@ export function NovoChecklistCliente({ veiculos, motoristas, veiculoPreSeleciona
         km={wizardData.km}
         templateVersionId={wizardData.templateVersionId}
         categorias={wizardData.categorias}
+        fotosBaseSlots={wizardData.fotosBaseSlots}
         veiculoResumo={wizardData.veiculoResumo}
         motoristaResumo={wizardData.motoristaResumo}
         dataHoraInicio={wizardData.dataHoraInicio}

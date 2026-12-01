@@ -73,6 +73,7 @@ OrdemServicoDetalhePage({
       ">
 
         <DetalheOSCliente
+          key={`${dados.ordem.id}:${dados.ordem.status}`}
           dados={dados}
         />
 

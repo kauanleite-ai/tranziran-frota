@@ -4,6 +4,7 @@ import { ArrowRight, Car, Truck } from 'lucide-react'
 
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MobileChecklistClient } from '@/components/mobile/MobileChecklistClient'
+import { ChecklistSubmissionRecovery } from '@/components/checklists/ChecklistSubmissionRecovery'
 import {
   listarPerfisChecklistAutorizados,
 } from '@/lib/actions/checklist-profile-access'
@@ -166,6 +167,7 @@ export default async function MobileNovoChecklistPage({ searchParams }: Props) {
         backHref={isMobileOnly ? selectedGroup?.id === 'leves' ? `/mobile/checklists/novo?grupo=${selectedGroup.id}` : '/mobile' : perfis.length > 1 ? '/mobile/checklists/novo' : '/mobile'}
         rightSlot={menu}
       />
+      <ChecklistSubmissionRecovery mobile />
       <MobileChecklistClient
         veiculos={veiculos as never}
         motoristas={motoristas as never}

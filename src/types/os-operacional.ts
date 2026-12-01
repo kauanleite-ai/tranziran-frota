@@ -5,6 +5,7 @@ export type StatusOSDetalhe =
   | 'aguardando_peca'
   | 'aguardando_terceiro'
   | 'aguardando_validacao'
+  | 'resolvida'
   | 'concluida'
   | 'cancelada'
 
@@ -108,6 +109,7 @@ export type OSDetalhe = {
 
     observacao_final:
       string | null
+    evidencia_url: string | null
 
     criado_em:
       string

@@ -26,6 +26,7 @@ type OrdemRow = {
   numero: number
   veiculo_id: string
   modulo_id: string
+  setor_id: string
   checklist_id: string | null
   origem_tipo: string
   titulo: string
@@ -39,6 +40,8 @@ type OrdemRow = {
   data_inicio: string | null
   data_conclusao: string | null
   observacao_final: string | null
+  resolvida_em: string | null
+  resolucao_evidencia_path: string | null
   criado_em: string
   atualizado_em: string
 }
@@ -110,6 +113,7 @@ Promise<OSDetalhe | null> {
         numero,
         veiculo_id,
         modulo_id,
+        setor_id,
         checklist_id,
         origem_tipo,
         titulo,
@@ -123,6 +127,8 @@ Promise<OSDetalhe | null> {
         data_inicio,
         data_conclusao,
         observacao_final,
+        resolvida_em,
+        resolucao_evidencia_path,
         criado_em,
         atualizado_em
       `)
@@ -183,23 +189,12 @@ Promise<OSDetalhe | null> {
       unknown as ModuloRow
 
 
-  const acessoVisual =
-    await obterAcessoModulo(
-      modulo.codigo,
-      'visualizar'
-    )
-
-
-  if (!acessoVisual) {
-    return null
-  }
-
-
-  const acessoEditar =
-    await obterAcessoModulo(
-      modulo.codigo,
-      'editar'
-    )
+  // A consulta da OS já foi limitada pela RLS, incluindo acesso transversal.
+  const [acessoEditar, perfilResult, setorResult] = await Promise.all([
+    obterAcessoModulo(modulo.codigo, 'editar'),
+    supabase.rpc('get_user_perfil'),
+    supabase.rpc('usuario_tem_setor_operacional_os', { p_setor_id: ordem.setor_id }),
+  ])
 
 
   const [
@@ -474,6 +469,9 @@ Promise<OSDetalhe | null> {
       []
     ) as unknown as
       HistoricoOSDetalhe[]
+  const evidencia = ordem.resolucao_evidencia_path
+    ? await supabase.storage.from('os-evidencias').createSignedUrl(ordem.resolucao_evidencia_path, 600)
+    : null
 
 
   return {
@@ -501,7 +499,7 @@ Promise<OSDetalhe | null> {
         ordem.prioridade,
 
       status:
-        ordem.status,
+        ordem.status === 'aguardando_validacao' && ordem.resolvida_em ? 'resolvida' : ordem.status,
 
       bloqueia_veiculo:
         ordem.bloqueia_veiculo,
@@ -523,6 +521,7 @@ Promise<OSDetalhe | null> {
 
       observacao_final:
         ordem.observacao_final,
+      evidencia_url: evidencia?.data?.signedUrl ?? null,
 
       criado_em:
         ordem.criado_em,
@@ -552,9 +551,7 @@ Promise<OSDetalhe | null> {
 
 
     podeEditar:
-      Boolean(
-        acessoEditar
-      ),
+      Boolean(acessoEditar && (perfilResult.data === 'admin' || setorResult.data === true)),
   }
 }
 
@@ -566,6 +563,7 @@ registrarTratativaOS(
     status: StatusOSDetalhe
     tratativa: string
     solucao: string
+    evidenciaPath?: string
   }
 ) {
 
@@ -586,12 +584,12 @@ registrarTratativaOS(
 
   if (
     input.status ===
-      'concluida' &&
-    solucao.length < 3
+      'resolvida' &&
+    (solucao.length < 3 || !input.evidenciaPath)
   ) {
 
     throw new Error(
-      'Informe a solução antes de concluir a OS.'
+      'Informe a solução e a evidência antes de resolver a OS.'
     )
   }
 
@@ -618,6 +616,7 @@ registrarTratativaOS(
         p_solucao:
           solucao ||
           null,
+        p_evidencia_path: input.evidenciaPath ?? null,
       }
     )
 

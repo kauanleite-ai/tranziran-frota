@@ -311,6 +311,20 @@ describe('persistência local', () => {
 })
 
 describe('fila e sincronização', () => {
+  it('mantém o mesmo payload e reenvia os blobs removidos após rollback confirmado', async () => {
+    const database = createDatabase()
+    await queuedChecklist(database, 1)
+    const upload = vi.fn(async () => {})
+    const submit = vi.fn(async (payload: OfflineChecklistSubmission) => ({ checklistId: payload.checklist_id }))
+      .mockRejectedValueOnce(new Error('OFFLINE_RETRYABLE: CHECKLIST_ROLLED_BACK: gravação revertida'))
+    const deps = dependencies(database, { uploadPhoto: upload, submitChecklist: submit })
+    await runPendingSync(deps, { force: true })
+    await runPendingSync(deps, { force: true })
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(submit).toHaveBeenCalledTimes(2)
+    expect(submit.mock.calls[0][0]).toEqual(submit.mock.calls[1][0])
+  })
+
   it('respeita a ordem fotos -> banco e limpa somente após confirmação', async () => {
     const database = createDatabase()
     const { checklist } = await queuedChecklist(database, 2)

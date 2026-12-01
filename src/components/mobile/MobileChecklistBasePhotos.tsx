@@ -256,7 +256,7 @@ export function MobileChecklistBasePhotos({
                   <FotoUpload
                     bucket="checklist-fotos"
                     pasta={
-                      `mobile/base/${veiculoId}/${sessaoId}/${slot.codigo}`
+                      `${veiculoId}/inicial-mobile-${sessaoId}/base/${slot.codigo}`
                     }
                     fotos={fotosSlot}
                     onChange={

@@ -23,10 +23,10 @@ import {
 } from 'lucide-react'
 
 import {
-  finalizarChecklistOnline,
   type PendenciaAtivaChecklist,
   type RespostaItemInput,
 } from '@/lib/actions/checklists'
+import { enviarChecklistOnline } from '@/lib/enviar-checklist-online'
 
 import {
   useToast,
@@ -360,8 +360,7 @@ const [
   ] =
     useState(
       () =>
-        Date.now()
-          .toString(36)
+        crypto.randomUUID()
     )
 
   // ==========================================================
@@ -1361,7 +1360,8 @@ if (!categoriaAtual) {
 
 
       const finalizacao =
-        await finalizarChecklistOnline({
+        await enviarChecklistOnline({
+          checklist_id: sessaoId,
 
           veiculo_id:
             veiculoId,
