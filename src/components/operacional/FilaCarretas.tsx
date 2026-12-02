@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useState, useTransition } from 'react'
 import { alterarPrioridadeCarretas } from '@/lib/actions/carretas'
-import { type OrdemCarretas } from '@/lib/actions/setores-operacionais'
+import { type OrdemOperacionalComProblema } from '@/lib/actions/setores-operacionais'
 import {
   abrirImpressaoCarretas,
   documentosCarretas,
@@ -13,7 +13,7 @@ import {
 } from '@/lib/carretas-impressao'
 
 export function FilaCarretas({ ordens, podeGerir }: {
-  ordens: OrdemCarretas[]
+  ordens: OrdemOperacionalComProblema[]
   podeGerir: boolean
 }) {
   const [selecao, setSelecao] = useState<Set<string>>(new Set())

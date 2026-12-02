@@ -2497,7 +2497,8 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
         template_version_id: input.template_version_id,
         checklist_perfil_id: perfilId,
         contexto_id: input.contexto_id,
-        tipo: input.tipo,
+        // O seletor desktop legado envia saída/retorno. O marco contínuo usa a natureza operacional.
+        tipo: input.tipo === 'base' ? 'base' : naturezaEfetiva,
         km: input.km ?? null,
         observacoes_gerais: observacoesComFonteKm,
         data_inicio: input.offline?.started_at,

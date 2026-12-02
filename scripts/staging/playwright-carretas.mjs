@@ -8,9 +8,10 @@ const playwright = await import(process.env.QA_PW_CORE
   : 'playwright')
 const { chromium } = playwright.default ?? playwright
 
-const app = 'http://127.0.0.1:4328'
+const app = process.env.QA_APP_ORIGIN || 'http://127.0.0.1:4328'
+assert(['http://127.0.0.1:4328','http://127.0.0.1:4329'].includes(app))
 const api = 'http://127.0.0.1:56321'
-const plate = 'QA26P04'
+const plate = process.env.QA_CARRETAS_PLATE || 'QA26P04'
 const password = process.env.QA_CARRETAS_PASSWORD
 const checklistId = process.env.QA_CARRETAS_CHECKLIST_ID
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMBApWemVwAAAAASUVORK5CYII=', 'base64')

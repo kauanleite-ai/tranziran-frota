@@ -224,6 +224,13 @@ NavSection[] = [
         ],
       },
 
+      {
+        href: '/manutencao-leves/os',
+        label: 'Manutenção de Leves',
+        icon: Wrench,
+        modulos: ['manutencao_leves'],
+      },
+
             {
         href:
           '/abastecimento/rotina',

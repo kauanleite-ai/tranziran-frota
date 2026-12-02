@@ -103,9 +103,9 @@ export type DadosSetorOperacional = {
     number
 }
 
-export type OrdemCarretas = OrdemSetorOperacional & { problema: string }
+export type OrdemOperacionalComProblema = OrdemSetorOperacional & { problema: string }
 
-type OrdemCarretasBanco = OrdemSetorOperacional & {
+type OrdemComProblemaBanco = OrdemSetorOperacional & {
   itens: {
     ordem: number
     metadata: { item_nome?: unknown; defeito_nome?: unknown } | null
@@ -151,9 +151,9 @@ type OrdemBanco = {
     string
 }
 
-export async function carregarOrdensCarretas(moduloId: string): Promise<OrdemCarretas[]> {
+export async function carregarOrdensComProblema(moduloId: string): Promise<OrdemOperacionalComProblema[]> {
   const supabase = await createClient()
-  const ordens: OrdemCarretas[] = []
+  const ordens: OrdemOperacionalComProblema[] = []
   const tamanhoPagina = 300
   for (let inicio = 0; ; inicio += tamanhoPagina) {
     const { data, error } = await supabase
@@ -166,7 +166,7 @@ export async function carregarOrdensCarretas(moduloId: string): Promise<OrdemCar
       .eq('modulo_id', moduloId)
       .order('numero', { ascending: false })
       .range(inicio, inicio + tamanhoPagina - 1)
-      .returns<OrdemCarretasBanco[]>()
+      .returns<OrdemComProblemaBanco[]>()
     if (error) throw new Error(error.message)
     for (const { itens, ...ordem } of data) {
       const problemas = itens.sort((a, b) => a.ordem - b.ordem).flatMap(item => {

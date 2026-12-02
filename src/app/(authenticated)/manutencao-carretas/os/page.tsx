@@ -15,7 +15,7 @@ import {
 } from '@/components/operacional/FilaCarretas'
 
 import {
-  carregarOrdensCarretas,
+  carregarOrdensComProblema,
 } from '@/lib/actions/setores-operacionais'
 
 import {
@@ -41,7 +41,7 @@ ManutencaoCarretasOSPage() {
 
   const supabase = await createClient()
   const [ordens, gestor, setor] = await Promise.all([
-    carregarOrdensCarretas(acesso.modulo.id),
+    carregarOrdensComProblema(acesso.modulo.id),
     obterAcessoModulo('manutencao_carretas', 'aprovar'),
     supabase.rpc('usuario_tem_setor_operacional_os', { p_setor_id: acesso.modulo.setor_id }),
   ])

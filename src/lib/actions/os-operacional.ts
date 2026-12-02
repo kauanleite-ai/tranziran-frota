@@ -656,6 +656,7 @@ registrarTratativaOS(
   revalidatePath(
     '/borracharia/os'
   )
+  revalidatePath('/manutencao-leves/os')
 
   revalidatePath(
     '/lavagem'

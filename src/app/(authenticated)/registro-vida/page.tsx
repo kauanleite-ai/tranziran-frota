@@ -208,7 +208,7 @@ function hrefOrigem(
 
 
 export default async function
-RegistroVidaPage() {
+RegistroVidaPage({ searchParams }: { searchParams: Promise<{ placa?: string | string[] }> }) {
 
   const acesso =
     await obterAcessoModulo(
@@ -222,8 +222,9 @@ RegistroVidaPage() {
   }
 
 
-  const eventos =
-    await carregarRegistroVida()
+  const { placa: filtro } = await searchParams
+  const placa = typeof filtro === 'string' ? filtro.trim().toUpperCase().slice(0, 12) : ''
+  const eventos = await carregarRegistroVida(200, placa)
 
 
   const veiculosUnicos =
@@ -361,7 +362,7 @@ RegistroVidaPage() {
                 text-ink
               "
             >
-              Eventos recentes da frota
+              {placa ? `Eventos de ${placa}` : 'Eventos recentes da frota'}
             </h2>
 
 
@@ -374,7 +375,12 @@ RegistroVidaPage() {
             >
               Acontecimentos registrados automaticamente pelo sistema
             </p>
-
+            <form className="mt-3 flex flex-wrap items-center gap-2" action="/registro-vida">
+              <label htmlFor="registro-placa" className="text-xs font-semibold">Placa</label>
+              <input id="registro-placa" name="placa" maxLength={12} defaultValue={placa} className="rounded border px-2 py-1" />
+              <button className="rounded border px-3 py-1" type="submit">Filtrar</button>
+              {placa && <Link href="/registro-vida" className="text-xs underline">Limpar filtro</Link>}
+            </form>
           </div>
 
 
@@ -553,6 +559,15 @@ RegistroVidaPage() {
                                         )
                                       }
 
+                                      {evento.autor && (
+                                        <p className="mt-0.5 text-[10px] text-ink-muted">Autor: {evento.autor}</p>
+                                      )}
+                                      {evento.evidencias.map(evidencia => (
+                                        <a key={evidencia.url} href={evidencia.url} target="_blank" rel="noreferrer"
+                                          className="mt-0.5 block text-xs text-navy-700 underline">
+                                          Abrir evidência <span className="sr-only">{evidencia.nome}</span>
+                                        </a>
+                                      ))}
                                     </div>
 
                                   </td>
