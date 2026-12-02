@@ -11,7 +11,7 @@ const PWA_PUBLIC_ASSETS = [
   '/apple-icon',
 ]
 function isPublicRoute(pathname: string) {
-  return PUBLIC_ROUTES.some((route) => pathname.startsWith(route))
+  return pathname === '/primeiro-acesso' || PUBLIC_ROUTES.some((route) => pathname.startsWith(route))
 }
 
 function isAssetOrApiRoute(pathname: string) {

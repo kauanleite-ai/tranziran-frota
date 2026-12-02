@@ -9,9 +9,28 @@ export type Grant = {
 }
 
 export type Sector = { id: string; nome: string; ativo: boolean }
-export type Module = { id: string; setor_id: string | null; ativo: boolean }
+export type Module = { id: string; setor_id: string | null; ativo: boolean; codigo?: string }
 
 const ACTIONS = ['pode_visualizar', 'pode_criar', 'pode_editar', 'pode_aprovar', 'pode_excluir'] as const
+
+const MODULOS_TRATATIVA = new Set([
+  'manutencao_carretas', 'manutencao_cavalos', 'manutencao_leves', 'borracharia',
+  'frota', 'lavagem', 'rastreamento', 'abastecimento',
+])
+
+export function permissoesPadraoPerfil(perfil: string, codigo: string | undefined, modulo_id: string): Grant {
+  const preencheChecklist = ['coordenador', 'supervisor', 'motorista', 'frota'].includes(perfil) && codigo === 'checklist'
+  const trataOrdens = ['manutencao', 'frota', 'gestor'].includes(perfil) && MODULOS_TRATATIVA.has(codigo ?? '')
+  return {
+    modulo_id,
+    ativo: true,
+    pode_visualizar: true,
+    pode_criar: perfil === 'admin' || preencheChecklist,
+    pode_editar: perfil === 'admin' || trataOrdens,
+    pode_aprovar: perfil === 'admin' || (perfil === 'gestor' && codigo === 'manutencao_carretas'),
+    pode_excluir: perfil === 'admin',
+  }
+}
 
 export function resolveUserGrants(input: {
   isAdmin: boolean
@@ -62,7 +81,7 @@ export function resolveUserGrants(input: {
     const own = ownGrants.get(module.id)
     const asked = custom.get(module.id)
     const defaults: Grant = input.isAdmin
-      ? { modulo_id: module.id, ativo: true, pode_visualizar: true, pode_criar: true, pode_editar: false, pode_aprovar: false, pode_excluir: false }
+      ? permissoesPadraoPerfil(profile, module.codigo, module.id)
       : { ...own!, modulo_id: module.id, ativo: true }
     const grant = asked ?? defaults
     if (ACTIONS.some((action) => typeof grant[action] !== 'boolean')) throw new Error('Permissão inválida.')

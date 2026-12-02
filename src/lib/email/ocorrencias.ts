@@ -125,7 +125,7 @@ async function enviarEmailResend({
   }
 }
 
-async function enviarEmailManutencao({
+export async function enviarEmailOperacional({
   to,
   subject,
   html,
@@ -148,7 +148,7 @@ async function enviarEmailManutencao({
       emailStatus: 'pendente_configuracao',
       provider: null,
       providerId: null,
-      erro: 'Configure EMAIL_FROM e MANUTENCAO_EMAILS para envio real.',
+      erro: 'Configure o remetente e os destinatários para envio real.',
     }
   }
 
@@ -267,7 +267,7 @@ export async function encaminharOcorrenciaParaManutencao(ocorrenciaId: string) {
   const destinatarios = emailSandboxAtivo()
     ? []
     : destinatariosManutencao()
-  const envio = await enviarEmailManutencao({
+  const envio = await enviarEmailOperacional({
     to: destinatarios,
     subject: assunto,
     html: corpoHtml,

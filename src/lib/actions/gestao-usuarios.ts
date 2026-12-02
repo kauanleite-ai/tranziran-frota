@@ -3,6 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getAppUrl } from '@/lib/app-url'
+import { enviarEmailOperacional } from '@/lib/email/ocorrencias'
+import { montarLinkConvite } from '@/lib/primeiro-acesso'
 import { createWithAuthCompensation } from '@/lib/user-management-create'
 import { isUserWithinScope, resolveUserGrants, type Grant } from '@/lib/user-management-policy'
 import { assertMobileEligibility, mobileModeUpdateFields, type MobileModule } from '@/lib/mobile-access'
@@ -11,8 +14,6 @@ import { MOBILE_CHECKLIST_GROUPS, groupsFromProfiles, resolveMobileChecklistGran
 export type NovoUsuarioGerenciado = {
   nome: string
   email: string
-  senha: string
-  confirmarSenha: string
   setorIds?: string[]
   moduloIds?: string[]
   perfil?: string
@@ -116,10 +117,6 @@ export async function criarUsuarioGerenciado(input: NovoUsuarioGerenciado) {
   const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : ''
   if (nome.length < 3 || nome.length > 160) throw new Error('Informe o nome completo.')
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) throw new Error('Informe um e-mail válido.')
-  if (typeof input.senha !== 'string' || input.senha.length < 10 || input.senha.length > 128 || !/[a-zA-Z]/.test(input.senha) || !/[0-9]/.test(input.senha)) {
-    throw new Error('A senha inicial deve ter 10 a 128 caracteres, letras e números.')
-  }
-  if (input.senha !== input.confirmarSenha) throw new Error('As senhas não conferem.')
   if (input.somenteMobile !== undefined && typeof input.somenteMobile !== 'boolean') throw new Error('Flag MOBILE inválida.')
   if (input.somenteMobile !== true && input.checklistGroupIds !== undefined) throw new Error('Grupos de checklist exigem modo MOBILE.')
   if (input.somenteMobile === true && (input.setorIds?.length || input.moduloIds?.length || input.permissoes?.length)) {
@@ -146,10 +143,21 @@ export async function criarUsuarioGerenciado(input: NovoUsuarioGerenciado) {
   if (existingError) throw new Error('Não foi possível validar o e-mail.')
   if (existing) throw new Error('E-mail já cadastrado.')
 
+  const origem = getAppUrl()
+  if (process.env.NODE_ENV === 'production' && !origem.startsWith('https://')) {
+    throw new Error('A origem do convite deve usar HTTPS.')
+  }
+
+  let linkConvite = ''
   await createWithAuthCompensation({
     createAuth: async () => {
-      const { data, error } = await ctx.admin.auth.admin.createUser({ email, password: input.senha, email_confirm: false, user_metadata: { nome } })
-      if (error || !data.user) throw new Error('Não foi possível criar o usuário Auth. Confira se o e-mail já existe.')
+      const { data, error } = await ctx.admin.auth.admin.generateLink({
+        type: 'invite', email, options: { data: { nome } },
+      })
+      if (error || !data?.user || !data.properties?.hashed_token) {
+        throw new Error('Não foi possível gerar o convite. Confira se o e-mail já existe.')
+      }
+      linkConvite = montarLinkConvite(origem, data.properties.hashed_token)
       return data.user.id
     },
     createPublic: async (userId) => {
@@ -172,8 +180,19 @@ export async function criarUsuarioGerenciado(input: NovoUsuarioGerenciado) {
         modulos_concedidos: decision.grants,
       })
       if (auditError) throw auditError
-      const { error: confirmError } = await ctx.admin.auth.admin.updateUserById(userId, { email_confirm: true })
-      if (confirmError) throw confirmError
+      const convite = await enviarEmailOperacional({
+        to: [email],
+        subject: 'Boas-vindas ao Tranziran Checklist',
+        html: [
+          '<h1>Boas-vindas ao Tranziran Checklist</h1>',
+          '<p>Seu acesso ao sistema da Tranziran está pronto. Use o convite para definir sua senha.</p>',
+          `<p><a href="${linkConvite}">Definir minha senha</a></p>`,
+          '<p>Depois de definir a senha, entre no ERP com o e-mail que recebeu este convite.</p>',
+        ].join(''),
+      })
+      if (convite.emailStatus !== 'enviado') {
+        throw new Error('O e-mail de boas-vindas não pôde ser enviado.')
+      }
       return true
     },
     deleteAuth: async (userId) => {
