@@ -45,6 +45,10 @@ export function GestaoUsuariosCliente({ data, mobile = false }: { data: Data; mo
   const [grants, setGrants] = useState<Record<string, Grant>>({})
   const availableModules = useMemo(() => data.modules.filter((module) => module.setor_id && sectorIds.includes(module.setor_id)), [data.modules, sectorIds])
   const selectedModules = data.isAdmin ? availableModules.filter((module) => moduleIds.includes(module.id)) : availableModules
+  const permissoesSelecionadas = selectedModules.map((module) => ({
+    module,
+    grant: grants[module.id] ?? grantPadrao(module.id),
+  }))
   const visible = data.users.filter((user) => `${user.nome} ${user.email} ${user.perfil}`.toLowerCase().includes(search.toLowerCase()))
 
   function close() {
@@ -94,7 +98,7 @@ export function GestaoUsuariosCliente({ data, mobile = false }: { data: Data; mo
           ...(data.isAdmin ? {
             perfil: profile,
             moduloIds: moduleIds.filter((id) => availableModules.some((module) => module.id === id)),
-            permissoes: advanced ? selectedModules.map((module) => grants[module.id] ?? grantPadrao(module.id)) : undefined,
+            permissoes: advanced ? permissoesSelecionadas.map(({ grant }) => grant) : undefined,
           } : {}),
         })
       close()
@@ -165,7 +169,35 @@ export function GestaoUsuariosCliente({ data, mobile = false }: { data: Data; mo
           {data.isAdmin && <fieldset className="rounded-lg border p-3"><legend className="px-1 text-sm font-medium">Módulos dos setores selecionados</legend><div className="grid gap-2 sm:grid-cols-2">{availableModules.map((module) => <label key={module.id} className="flex gap-2 text-sm"><input type="checkbox" checked={moduleIds.includes(module.id)} onChange={() => toggleModule(module.id)} />{module.nome}</label>)}</div></fieldset>}
           {!data.isAdmin && <p className="text-sm text-slate-600">Módulos herdados: {availableModules.map((module) => module.nome).join(', ') || 'nenhum'}</p>}
           {data.isAdmin && <label className="flex gap-2 text-sm"><input type="checkbox" checked={advanced} onChange={(event) => setAdvanced(event.target.checked)} />Configuração avançada de módulos</label>}
-          {data.isAdmin && advanced && <div className="overflow-x-auto"><table className="w-full min-w-[580px] text-sm"><thead><tr><th className="text-left">Módulo</th>{ACTIONS.map((action) => <th key={action.key}>{action.label}</th>)}</tr></thead><tbody>{selectedModules.map((module) => <tr key={module.id}><td>{module.nome}</td>{ACTIONS.map((action) => <td key={action.key} className="text-center"><input type="checkbox" aria-label={`${action.label} ${module.nome}`} checked={(grants[module.id] ?? { pode_visualizar: true, pode_criar: true, pode_editar: false, pode_aprovar: false, pode_excluir: false })[action.key]} onChange={(event) => updateGrant(module.id, action.key, event.target.checked)} /></td>)}</tr>)}</tbody></table></div>}
+          {data.isAdmin && advanced && (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[580px] text-sm">
+                <thead>
+                  <tr>
+                    <th className="text-left">Módulo</th>
+                    {ACTIONS.map(({ key, label }) => <th key={key}>{label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {permissoesSelecionadas.map(({ module, grant }) => (
+                    <tr key={module.id}>
+                      <td>{module.nome}</td>
+                      {ACTIONS.map(({ key, label }) => (
+                        <td key={key} className="text-center">
+                          <input
+                            type="checkbox"
+                            aria-label={`${label} ${module.nome}`}
+                            checked={grant[key]}
+                            onChange={(event) => updateGrant(module.id, key, event.target.checked)}
+                          />
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </>}
         {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
         <div className="flex justify-end gap-2"><button type="button" onClick={close} className="rounded-lg border px-4 py-2">Cancelar</button><button disabled={busy || (somenteMobile && mobileGroupIds.length === 0)} className="rounded-lg bg-blue-700 px-4 py-2 text-white disabled:opacity-50">{busy ? 'Enviando…' : 'Criar e enviar convite'}</button></div>
