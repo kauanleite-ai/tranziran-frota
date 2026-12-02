@@ -8,7 +8,7 @@ import {
   sha256Hex,
   submissionFingerprintSource,
 } from '@/lib/offline/fingerprint'
-import { assertPerfilChecklistAutorizado } from '@/lib/actions/checklist-profile-access'
+import { assertPerfilChecklistAutorizado, listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 import { publicChecklistFinalizationError } from '@/lib/checklist-finalization-result'
 import { dividirIdsVeiculos } from '@/lib/dividir-ids-veiculos'
 import { isFreshReading } from '@/lib/telemetria/questar-odometro'
@@ -2766,15 +2766,7 @@ export async function buscarChecklistCompleto(checklistId: string) {
 // ============================================================
 
 export async function listarVeiculosSemChecklistBase() {
-  const supabase = await createClient()
-
-  const { data, error } = await supabase
-    .from('veiculos')
-    .select('id, placa, codigo_frota, tipo, status')
-    .eq('checklist_base_concluido', false)
-    .eq('status', 'ativo')
-    .order('placa')
-
-  if (error) throw new Error(error.message)
-  return data ?? []
+  const veiculos = await listarVeiculosChecklistAutorizados()
+  return veiculos.filter(veiculo => !veiculo.checklist_base_concluido)
+    .map(({ id, placa, codigo_frota, tipo }) => ({ id, placa, codigo_frota, tipo, status: 'ativo' }))
 }

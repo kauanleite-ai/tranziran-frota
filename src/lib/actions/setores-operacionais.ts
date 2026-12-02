@@ -103,9 +103,15 @@ export type DadosSetorOperacional = {
     number
 }
 
-export type OrdemOperacionalComProblema = OrdemSetorOperacional & { problema: string }
+export type OrdemOperacionalComProblema = OrdemSetorOperacional & {
+  problema: string
+  resolvida_em: string | null
+  modulo: { nome: string } | null
+}
 
 type OrdemComProblemaBanco = OrdemSetorOperacional & {
+  resolvida_em: string | null
+  modulo: { nome: string } | null
   itens: {
     ordem: number
     metadata: { item_nome?: unknown; defeito_nome?: unknown } | null
@@ -151,20 +157,22 @@ type OrdemBanco = {
     string
 }
 
-export async function carregarOrdensComProblema(moduloId: string): Promise<OrdemOperacionalComProblema[]> {
+export async function carregarOrdensComProblema(moduloId: string | null, solicitante = false): Promise<OrdemOperacionalComProblema[]> {
   const supabase = await createClient()
   const ordens: OrdemOperacionalComProblema[] = []
   const tamanhoPagina = 300
   for (let inicio = 0; ; inicio += tamanhoPagina) {
-    const { data, error } = await supabase
+    const consulta = supabase
       .from('ordens_trabalho')
       .select(`
         id, numero, veiculo_id, checklist_id, origem_tipo, titulo, descricao, prioridade,
-        status, bloqueia_veiculo, prazo_em, criado_em, veiculo:veiculos(id, placa, codigo_frota),
+        status, resolvida_em, bloqueia_veiculo, prazo_em, criado_em, veiculo:veiculos(id, placa, codigo_frota),
+        modulo:modulos(nome),
         itens:ordem_servico_itens(ordem, metadata, defeito:manutencao_defeitos(nome))
       `)
-      .eq('modulo_id', moduloId)
-      .order('numero', { ascending: false })
+    if (moduloId) consulta.eq('modulo_id', moduloId)
+    if (solicitante) consulta.not('checklist_id', 'is', null)
+    const { data, error } = await consulta.order('numero', { ascending: false })
       .range(inicio, inicio + tamanhoPagina - 1)
       .returns<OrdemComProblemaBanco[]>()
     if (error) throw new Error(error.message)

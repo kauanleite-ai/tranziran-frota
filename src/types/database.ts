@@ -22,6 +22,7 @@ export type PerfilUsuario =
   | 'auditor'
   | 'diretoria'
   | 'coordenador'
+  | 'supervisor'
 export type StatusVeiculo = 'ativo' | 'inativo' | 'manutencao' | 'vendido'
 export type StatusOperacionalVeiculo =
   | 'aguardando_avaliacao'

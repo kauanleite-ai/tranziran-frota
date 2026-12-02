@@ -122,15 +122,19 @@ export async function criarUsuarioGerenciado(input: NovoUsuarioGerenciado) {
   if (input.senha !== input.confirmarSenha) throw new Error('As senhas não conferem.')
   if (input.somenteMobile !== undefined && typeof input.somenteMobile !== 'boolean') throw new Error('Flag MOBILE inválida.')
   if (input.somenteMobile !== true && input.checklistGroupIds !== undefined) throw new Error('Grupos de checklist exigem modo MOBILE.')
-  if (input.somenteMobile === true && (input.setorIds?.length || input.moduloIds?.length || input.permissoes?.length || input.perfil)) {
+  if (input.somenteMobile === true && (input.setorIds?.length || input.moduloIds?.length || input.permissoes?.length)) {
     throw new Error('O cadastro MOBILE aceita somente grupos de checklist.')
+  }
+  if (input.somenteMobile === true && input.perfil &&
+      (!ctx.isAdmin || !['motorista', 'coordenador', 'supervisor'].includes(input.perfil))) {
+    throw new Error('Perfil não permitido para os grupos de checklist.')
   }
   const mobileDecision = input.somenteMobile === true ? resolveMobileChecklistGrant({
     groupIds: input.checklistGroupIds, catalog: ctx.catalog, isAdmin: ctx.isAdmin,
     ownSectorIds: ctx.ownSectorIds, ownGrants: ctx.ownGrants, ownProfileIds: ctx.ownProfileIds,
   }) : null
   const decision = mobileDecision ? {
-    profile: mobileDecision.profile, sectorIds: mobileDecision.sectorIds, grants: [mobileDecision.grant],
+    profile: input.perfil ?? mobileDecision.profile, sectorIds: mobileDecision.sectorIds, grants: [mobileDecision.grant],
   } : resolveUserGrants({
     isAdmin: ctx.isAdmin, ownSectorIds: ctx.ownSectorIds, ownGrants: ctx.ownGrants,
     selectedSectorIds: input.setorIds ?? [], selectedModuleIds: input.moduloIds,

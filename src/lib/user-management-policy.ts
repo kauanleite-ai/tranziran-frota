@@ -48,7 +48,7 @@ export function resolveUserGrants(input: {
     throw new Error('Perfil não permitido para este usuário.')
   }
   const profile = input.isAdmin ? (input.requestedProfile ?? 'coordenador') : 'coordenador'
-  if (input.isAdmin && !['admin', 'frota', 'motorista', 'manutencao', 'gestor', 'auditor', 'diretoria', 'coordenador'].includes(profile)) {
+  if (input.isAdmin && !['admin', 'frota', 'motorista', 'manutencao', 'gestor', 'auditor', 'diretoria', 'coordenador', 'supervisor'].includes(profile)) {
     throw new Error('Perfil inválido.')
   }
   if (!input.isAdmin && input.requestedGrants?.length) {

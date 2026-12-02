@@ -1,4 +1,4 @@
-import { listarVeiculos } from '@/lib/actions/veiculos'
+import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
 import { listarMotoristas } from '@/lib/actions/motoristas'
 import { Header } from '@/components/layout/Header'
 import { NovoChecklistCliente } from './NovoChecklistCliente'
@@ -12,7 +12,7 @@ export default async function NovoChecklistPage({ searchParams }: Props) {
   const { veiculo } = await searchParams
 
   const [veiculos, motoristas] = await Promise.all([
-    listarVeiculos().catch(() => []),
+    listarVeiculosChecklistAutorizados().catch(() => []),
     listarMotoristas({ status: 'ativo' }).catch(() => []),
   ])
 

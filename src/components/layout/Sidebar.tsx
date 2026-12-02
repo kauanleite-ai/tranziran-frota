@@ -236,7 +236,7 @@ NavSection[] = [
           '/abastecimento/rotina',
 
         label:
-          'Abastecimento',
+          'Rotina de Abastecimento',
 
         icon:
           Clock,
@@ -244,6 +244,12 @@ NavSection[] = [
         modulos: [
           'abastecimento',
         ],
+      },
+      {
+        href: '/abastecimento/os',
+        label: 'OS de Abastecimento',
+        icon: Wrench,
+        modulos: ['abastecimento'],
       },
 
 {

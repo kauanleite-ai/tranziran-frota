@@ -3,8 +3,8 @@
 import dynamic from 'next/dynamic'
 import Image from 'next/image'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
+import { destinoInterno } from '@/lib/entrada-erp'
 import { Button } from '@/components/ui/Button'
 import {
   ArrowRight,
@@ -27,8 +27,6 @@ const LoginScene3D = dynamic(
 )
 
 export default function LoginPage() {
-  const router = useRouter()
-
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [mostrarSenha, setMostrarSenha] = useState(false)
@@ -54,8 +52,7 @@ export default function LoginPage() {
       return
     }
 
-    router.replace('/')
-    router.refresh()
+    window.location.replace(destinoInterno(new URLSearchParams(window.location.search).get('redirectTo')) ?? '/')
   }
 
   return (

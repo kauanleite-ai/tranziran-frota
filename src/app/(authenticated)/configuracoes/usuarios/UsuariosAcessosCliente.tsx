@@ -61,6 +61,9 @@ const PERFIL_LABEL: Record<
   coordenador:
     'Coordenador',
 
+  supervisor:
+    'Supervisor',
+
   motorista:
     'Motorista',
 
@@ -407,6 +410,10 @@ function EditorUsuario({
 
                     <option value="coordenador">
                       Coordenador
+                    </option>
+
+                    <option value="supervisor">
+                      Supervisor
                     </option>
 
                     <option value="motorista">

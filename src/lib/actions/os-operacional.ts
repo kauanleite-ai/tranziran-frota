@@ -8,9 +8,6 @@ import {
   createClient,
 } from '@/lib/supabase/server'
 
-import {
-  obterAcessoModulo,
-} from '@/lib/auth/modulos'
 
 import type {
   HistoricoOSDetalhe,
@@ -28,6 +25,7 @@ type OrdemRow = {
   modulo_id: string
   setor_id: string
   checklist_id: string | null
+  item_id: string | null
   origem_tipo: string
   titulo: string
   descricao: string | null
@@ -67,6 +65,7 @@ type ItemRow = {
   id: string
   grupo_id: string
   defeito_id: string | null
+  checklist_resposta_id: string | null
   observacao_abertura: string | null
   diagnostico: string | null
   solucao: string | null
@@ -89,11 +88,12 @@ type DefeitoRow = {
 
 export async function
 carregarDetalheOS(
-  ordemId: string
+  ordemId: string,
+  codigoModulo?: string,
 ):
 Promise<OSDetalhe | null> {
 
-  if (!ordemId) {
+  if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(ordemId)) {
     return null
   }
 
@@ -115,6 +115,7 @@ Promise<OSDetalhe | null> {
         modulo_id,
         setor_id,
         checklist_id,
+        item_id,
         origem_tipo,
         titulo,
         descricao,
@@ -175,10 +176,7 @@ Promise<OSDetalhe | null> {
       .maybeSingle()
 
 
-  if (
-    moduloError ||
-    !moduloData
-  ) {
+  if (moduloError || !moduloData || (codigoModulo !== undefined && moduloData.codigo !== codigoModulo)) {
 
     return null
   }
@@ -190,11 +188,9 @@ Promise<OSDetalhe | null> {
 
 
   // A consulta da OS já foi limitada pela RLS, incluindo acesso transversal.
-  const [acessoEditar, perfilResult, setorResult] = await Promise.all([
-    obterAcessoModulo(modulo.codigo, 'editar'),
-    supabase.rpc('get_user_perfil'),
-    supabase.rpc('usuario_tem_setor_operacional_os', { p_setor_id: ordem.setor_id }),
-  ])
+  const permissao = await supabase.rpc('usuario_pode_operar_os', {
+    p_setor_id: ordem.setor_id, p_modulo_id: ordem.modulo_id, p_acao: 'editar',
+  })
 
 
   const [
@@ -228,6 +224,7 @@ Promise<OSDetalhe | null> {
           id,
           grupo_id,
           defeito_id,
+          checklist_resposta_id,
           observacao_abertura,
           diagnostico,
           solucao,
@@ -463,12 +460,35 @@ Promise<OSDetalhe | null> {
     )
 
 
-  const historico =
+  const eventos =
     (
       historicoResult.data ??
       []
-    ) as unknown as
-      HistoricoOSDetalhe[]
+    ) as Omit<HistoricoOSDetalhe, 'autor'>[]
+  const autoresIds = [...new Set(eventos.flatMap(evento => evento.usuario_id ?? []))]
+  const autoresResult = autoresIds.length
+    ? await supabase.from('usuarios_perfis').select('user_id,nome').in('user_id', autoresIds)
+    : { data: [] }
+  const autores = new Map((autoresResult.data ?? []).map(autor => [autor.user_id, autor.nome]))
+  const historico = eventos.map(evento => ({ ...evento, autor: autores.get(evento.usuario_id ?? '') ?? null }))
+  const respostasIds = new Set((itensResult.data as ItemRow[]).flatMap(item => item.checklist_resposta_id ?? []))
+  if (!respostasIds.size && ordem.checklist_id && ordem.item_id) {
+    const { data } = await supabase.from('checklist_respostas').select('id')
+      .eq('checklist_id', ordem.checklist_id).eq('item_id', ordem.item_id)
+    for (const resposta of data ?? []) respostasIds.add(resposta.id)
+  }
+  const fotosChecklist: OSDetalhe['fotosChecklist'] = []
+  if (ordem.checklist_id && respostasIds.size) {
+    const { data: fotos } = await supabase.from('checklist_fotos').select('storage_path,nome_original')
+      .eq('checklist_id', ordem.checklist_id).in('resposta_id', [...respostasIds])
+    if (fotos?.length) {
+      const nomes = new Map(fotos.map(foto => [foto.storage_path, foto.nome_original]))
+      const { data: links } = await supabase.storage.from('checklist-fotos').createSignedUrls([...nomes.keys()], 600)
+      for (const link of links ?? []) {
+        if (link.signedUrl) fotosChecklist.push({ url: link.signedUrl, nome: nomes.get(link.path) ?? 'Foto do checklist' })
+      }
+    }
+  }
   const evidencia = ordem.resolucao_evidencia_path
     ? await supabase.storage.from('os-evidencias').createSignedUrl(ordem.resolucao_evidencia_path, 600)
     : null
@@ -548,10 +568,11 @@ Promise<OSDetalhe | null> {
 
 
     historico,
+    fotosChecklist,
 
 
     podeEditar:
-      Boolean(acessoEditar && (perfilResult.data === 'admin' || setorResult.data === true)),
+      permissao.data === true,
   }
 }
 
@@ -564,6 +585,7 @@ registrarTratativaOS(
     tratativa: string
     solucao: string
     evidenciaPath?: string
+    operacaoId: string
   }
 ) {
 
@@ -617,15 +639,15 @@ registrarTratativaOS(
           solucao ||
           null,
         p_evidencia_path: input.evidenciaPath ?? null,
+        p_operacao_id: input.operacaoId,
       }
     )
 
 
   if (error) {
 
-    throw new Error(
-      error.message
-    )
+    if (error.code === '23514' || error.code === '42501') return { ok: false as const, erro: error.message }
+    throw new Error('Não foi possível confirmar a tratativa. Reenvie a mesma atualização.')
   }
 
 
@@ -657,6 +679,12 @@ registrarTratativaOS(
     '/borracharia/os'
   )
   revalidatePath('/manutencao-leves/os')
+  revalidatePath('/abastecimento/os')
+  revalidatePath('/mobile/[modulo]', 'page')
+  revalidatePath('/mobile/[modulo]/os/[id]', 'page')
+  revalidatePath('/mobile/checklists/solicitacoes')
+  revalidatePath('/mobile/checklists/solicitacoes/[id]', 'page')
+  revalidatePath('/checklists/solicitacoes')
 
   revalidatePath(
     '/lavagem'
@@ -685,7 +713,7 @@ registrarTratativaOS(
 
   return {
     ok:
-      true,
+      true as const,
   }
 }
 

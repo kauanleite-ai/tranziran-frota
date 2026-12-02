@@ -1,7 +1,6 @@
 'use client'
 
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/client'
 
 import {
   useRouter,
@@ -35,8 +34,8 @@ import {
 
 import {
   registrarAcompanhamentoFrotaOS,
-  registrarTratativaOS,
 } from '@/lib/actions/os-operacional'
+import { enviarTratativaOS } from '@/lib/tratativa-cliente'
 
 import type {
   OSDetalhe,
@@ -573,29 +572,8 @@ export function DetalheOSCliente({
     iniciar(
       async () => {
 
-        let evidenciaPath: string | undefined
-        const supabase = createClient()
         try {
-
-          if (statusSelecionado === 'resolvida') {
-            if (!evidencia) throw new Error('Anexe a evidência da resolução.')
-            const extensoes: Record<string, string> = {
-              'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf',
-            }
-            const extensao = extensoes[evidencia.type]
-            if (!extensao || evidencia.size > 10 * 1024 * 1024) {
-              throw new Error('Use JPEG, PNG, WebP ou PDF de até 10 MB.')
-            }
-            const { data: { user } } = await supabase.auth.getUser()
-            if (!user) throw new Error('Entre novamente para enviar a evidência.')
-            const caminho = `${user.id}/${dados.ordem.id}/${crypto.randomUUID()}.${extensao}`
-            const upload = await supabase.storage.from('os-evidencias').upload(caminho, evidencia, {
-              contentType: evidencia.type, upsert: false,
-            })
-            if (upload.error) throw new Error('Não foi possível enviar a evidência.')
-            evidenciaPath = caminho
-          }
-          await registrarTratativaOS({
+          await enviarTratativaOS({
             ordemId:
               dados.ordem.id,
 
@@ -604,8 +582,7 @@ export function DetalheOSCliente({
             tratativa,
 
             solucao,
-            evidenciaPath,
-          })
+          }, evidencia)
           setEvidencia(null)
 
 
@@ -629,7 +606,6 @@ export function DetalheOSCliente({
           error
         ) {
 
-          if (evidenciaPath) await supabase.storage.from('os-evidencias').remove([evidenciaPath])
           setErro(
             error instanceof
               Error

@@ -12,6 +12,8 @@ import { createClient } from '@/lib/supabase/server'
 import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MobileSignOutButton } from '@/components/mobile/MobileSignOutButton'
 import { MobileShell } from '@/components/system/mobile/MobileShell'
+import { carregarAcessoERP } from '@/lib/auth/entrada-erp'
+import { destinoEntradaERP } from '@/lib/entrada-erp'
 
 export default async function MobilePerfilPage() {
   const supabase = await createClient()
@@ -26,7 +28,7 @@ export default async function MobilePerfilPage() {
 
   const { data: perfil } = await supabase
     .from('usuarios_perfis')
-    .select('nome, perfil, ativo, somente_mobile')
+    .select('nome, perfil, ativo')
     .eq('user_id', user.id)
     .maybeSingle()
 
@@ -46,15 +48,9 @@ export default async function MobilePerfilPage() {
       (letra: string) => letra.toUpperCase()
     )
 
-  const podeAbrirDesktop =
-    perfilCodigo !== 'motorista' && perfil?.somente_mobile !== true
-
-  let podeVerHistorico = true
-  if (perfil?.somente_mobile) {
-    const { data: checklistModule } = await supabase.from('modulos').select('id').eq('codigo', 'checklist').maybeSingle()
-    const { data: checklistGrant } = checklistModule ? await supabase.from('usuario_modulos').select('pode_visualizar').eq('user_id', user.id).eq('modulo_id', checklistModule.id).eq('ativo', true).maybeSingle() : { data: null }
-    podeVerHistorico = checklistGrant?.pode_visualizar === true
-  }
+  const acesso = perfil?.ativo ? await carregarAcessoERP(supabase, user.id, perfilCodigo) : null
+  const desktop = acesso?.codigos.length ? destinoEntradaERP(perfilCodigo, false, acesso.codigos, acesso.filas) : null
+  const podeVerHistorico = acesso?.codigos.includes('checklist') === true
 
   return (
     <MobileShell>
@@ -159,9 +155,9 @@ export default async function MobilePerfilPage() {
                 />
               </Link>}
 
-              {podeAbrirDesktop && (
+              {desktop && (
                 <Link
-                  href="/dashboard"
+                  href={desktop}
                   className="flex min-h-[64px] items-center gap-3 px-4 py-3 active:bg-surface-subtle"
                 >
                   <div className="grid h-9 w-9 shrink-0 place-items-center rounded-[7px] bg-navy-50 text-navy-700">
@@ -173,7 +169,7 @@ export default async function MobilePerfilPage() {
 
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium text-ink">
-                      Painel administrativo
+                      Versão web
                     </p>
 
                     <p className="mt-0.5 truncate text-xs text-ink-muted">

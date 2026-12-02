@@ -10,6 +10,8 @@ import { podeGerenciarUsuariosMobile } from '@/lib/actions/gestao-usuarios'
 import { MobileAccountMenu } from '@/components/mobile/MobileAccountMenu'
 import { OfflineStatusBar } from '@/components/offline/OfflineStatusBar'
 import { TIPO_CHECKLIST_LABEL } from '@/lib/constants'
+import { carregarAcessoERP } from '@/lib/auth/entrada-erp'
+import { perfilSolicitante } from '@/lib/entrada-erp'
 
 import {
   AlertTriangle,
@@ -71,21 +73,22 @@ export default async function MobileHomePage() {
 
   if (!user) redirect('/login')
 
-  const [perfilResult, authorizedProfiles, authorizedVehicles] = await Promise.all([
-    supabase
-      .from('usuarios_perfis')
-      .select('nome, perfil, somente_mobile')
-      .eq('user_id', user.id)
-      .maybeSingle(),
-    listarPerfisChecklistAutorizados(),
-    listarVeiculosChecklistAutorizados(),
-  ])
+  const perfilResult = await supabase.from('usuarios_perfis').select('nome, perfil, somente_mobile')
+    .eq('user_id', user.id).eq('ativo', true).maybeSingle()
 
   if (perfilResult.error || !perfilResult.data) {
     throw new Error('Não foi possível carregar o perfil mobile.')
   }
 
   const perfil = perfilResult.data
+  const acesso = await carregarAcessoERP(supabase, user.id, perfil.perfil)
+  if (acesso.filas.length && perfil.perfil !== 'admin') {
+    redirect(acesso.filas.length === 1 ? acesso.filas[0].href : '/mobile/setores')
+  }
+  if (perfilSolicitante(perfil.perfil) && acesso.codigos.includes('checklist')) redirect('/mobile/checklists')
+  const [authorizedProfiles, authorizedVehicles] = await Promise.all([
+    listarPerfisChecklistAutorizados(), listarVeiculosChecklistAutorizados(),
+  ])
   const groups = groupsFromProfiles(authorizedProfiles)
   const vehicleIds = authorizedVehicles.map((vehicle) => vehicle.id)
   const veiculosAtivos = authorizedVehicles.length
@@ -186,6 +189,7 @@ export default async function MobileHomePage() {
       'diretoria',
       'gestor',
       'coordenador',
+      'supervisor',
       'frota',
       'auditor',
       'manutencao',

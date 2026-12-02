@@ -80,9 +80,9 @@ describe('grupos operacionais do checklist MOBILE', () => {
     expect(menu).toContain('MobileSignOutButton')
   })
   it('9 desktop e 10 Kauan não mudam o landing antigo', async () => {
-    const { mobileLanding } = await import('../src/lib/mobile-access')
-    expect(mobileLanding('coordenador', false)).toBe('/dashboard')
-    expect(mobileLanding('admin', false)).toBe('/dashboard')
+    const { destinoEntradaERP } = await import('../src/lib/entrada-erp')
+    expect(destinoEntradaERP('coordenador', false, ['checklist'], [])).toBe('/checklists')
+    expect(destinoEntradaERP('admin', false, [], [])).toBe('/dashboard')
   })
   it('11 não-admin não pode conceder setor nem perfil que não possui', () => {
     const base = { groupIds: ['frota'], catalog, isAdmin: false, ownSectorIds: ['s-checklist', 's-frota'], ownGrants: [ownGrant], ownProfileIds: ['p-cavalo'] }
@@ -104,14 +104,13 @@ describe('grupos operacionais do checklist MOBILE', () => {
   })
   it('14 PWA/offline e guarda desktop continuam no proxy', () => {
     const proxy = readFileSync('src/proxy.ts', 'utf8')
-    expect(proxy).toContain("pathname !== '/offline'")
-    expect(proxy).toContain('mobileRedirect(pathname, landing, modules)')
+    expect(proxy).toContain("const PUBLIC_ROUTES = ['/login', '/offline',")
     expect(proxy).toContain('applyRefreshedCookies(response)')
   })
 
   it('15 login mobile sempre termina na home operacional', async () => {
-    const { mobileLanding } = await import('../src/lib/mobile-access')
-    expect(mobileLanding('motorista', false)).toBe('/mobile')
-    expect(mobileLanding('coordenador', true)).toBe('/mobile')
+    const { destinoEntradaERP } = await import('../src/lib/entrada-erp')
+    expect(destinoEntradaERP('motorista', true, ['checklist'], [])).toBe('/mobile')
+    expect(destinoEntradaERP('coordenador', true, ['checklist'], [])).toBe('/mobile/checklists')
   })
 })

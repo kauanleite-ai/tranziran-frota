@@ -42,6 +42,7 @@ export type ItemOSDetalhe = {
 
 export type HistoricoOSDetalhe = {
   id: string
+  autor: string | null
 
   status_anterior:
     string | null
@@ -142,6 +143,7 @@ export type OSDetalhe = {
   historico:
     HistoricoOSDetalhe[]
 
+  fotosChecklist: { nome: string; url: string }[]
 
   podeEditar:
     boolean

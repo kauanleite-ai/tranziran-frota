@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
-import { NextResponse, type NextRequest } from 'next/server'
-import { authorizedMobileModules, mobileLanding, mobileRedirect, type MobileGrant, type MobileModule } from '@/lib/mobile-access'
+import { NextResponse, userAgent, type NextRequest } from 'next/server'
+import { carregarAcessoERP } from '@/lib/auth/entrada-erp'
+import { destinoEntradaERP, destinoInterno, moduloDesktop, perfilSolicitante } from '@/lib/entrada-erp'
 
 const PUBLIC_ROUTES = ['/login', '/offline', '/manutencao/ocorrencias']
 const PWA_PUBLIC_ASSETS = [
@@ -9,15 +10,8 @@ const PWA_PUBLIC_ASSETS = [
   '/icon',
   '/apple-icon',
 ]
-const MOBILE_ONLY_PROFILES = ['motorista']
-const ADMIN_ALLOWED_PROFILES = ['admin', 'frota', 'gestor', 'auditor', 'manutencao']
-
 function isPublicRoute(pathname: string) {
   return PUBLIC_ROUTES.some((route) => pathname.startsWith(route))
-}
-
-function isMobileRoute(pathname: string) {
-  return pathname.startsWith('/mobile')
 }
 
 function isAssetOrApiRoute(pathname: string) {
@@ -40,15 +34,6 @@ async function getPerfilUsuario(
 
   if (!data || data.ativo === false) return null
   return typeof data.perfil === 'string' ? { perfil: data.perfil, somente_mobile: data.somente_mobile === true } : null
-}
-
-async function getMobileModules(supabase: ReturnType<typeof createServerClient>, userId: string): Promise<MobileModule[]> {
-  const [modules, grants] = await Promise.all([
-    supabase.from('modulos').select('id, codigo, nome, ativo, possui_mobile, rota_mobile').eq('ativo', true).eq('possui_mobile', true),
-    supabase.from('usuario_modulos').select('modulo_id, ativo, pode_visualizar').eq('user_id', userId).eq('ativo', true).eq('pode_visualizar', true),
-  ])
-  if (modules.error || grants.error) return []
-  return authorizedMobileModules((modules.data ?? []) as MobileModule[], (grants.data ?? []) as MobileGrant[])
 }
 
 export async function proxy(request: NextRequest) {
@@ -106,9 +91,8 @@ export async function proxy(request: NextRequest) {
   const publicRoute = isPublicRoute(pathname)
 
   if (!userId && !publicRoute) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/login'
-    url.searchParams.set('redirectTo', pathname)
+    const url = new URL('/login', request.url)
+    if (pathname !== '/') url.searchParams.set('redirectTo', pathname + request.nextUrl.search)
     return redirectWithSession(url.pathname + url.search)
   }
 
@@ -117,41 +101,34 @@ export async function proxy(request: NextRequest) {
   }
 
   const profile = await getPerfilUsuario(supabase, userId)
-  const perfil = profile?.perfil ?? null
-  const mobileOnly = profile?.somente_mobile === true
-  const modules = mobileOnly ? await getMobileModules(supabase, userId) : []
-  const landing = mobileOnly
-    ? '/mobile'
-    : mobileLanding(perfil, false)
-  const isMobileOnly = !mobileOnly && perfil ? MOBILE_ONLY_PROFILES.includes(perfil) : false
-  const isAdminAllowed = perfil ? ADMIN_ALLOWED_PROFILES.includes(perfil) : false
-
-  // Login deve mandar cada perfil para seu ambiente correto.
+  const entrada = pathname === '/' || pathname === '/login'
+  if (!profile) return entrada ? redirectWithSession('/dashboard') : supabaseResponse
   if (pathname === '/login') {
-    return redirectWithSession(landing)
+    const destino = destinoInterno(request.nextUrl.searchParams.get('redirectTo'))
+    if (destino) return redirectWithSession(destino)
   }
+  const campo = perfilSolicitante(profile.perfil) || profile.perfil === 'motorista'
+  const acessoRestrito = profile.perfil !== 'admin' && (campo || profile.somente_mobile)
+  if (entrada || (acessoRestrito && !publicRoute)) {
+    const { codigos, filas } = await carregarAcessoERP(supabase, userId, profile.perfil)
+    const dispositivo = userAgent(request).device.type
+    const celular = dispositivo === 'mobile' || dispositivo === 'tablet' || request.headers.get('sec-ch-ua-mobile') === '?1'
+    if (entrada) return redirectWithSession(destinoEntradaERP(profile.perfil, celular, codigos, filas))
 
-  // Usuário de campo não deve acessar o painel administrativo.
-  if (mobileOnly && pathname !== '/offline') {
-    const destination = mobileRedirect(pathname, landing, modules)
-    if (destination) {
-      return redirectWithSession(destination)
+    // Contas de campo usam a interface web com os módulos já concedidos.
+    const modulo = moduloDesktop(pathname)
+    const os = pathname.startsWith('/os/') // A ordem individual tem RLS e validação próprias.
+    const mobile = pathname === '/mobile' || pathname.startsWith('/mobile/')
+    const checklistMobile = /^\/mobile\/(checklists|historico|offline|custodia)(\/|$)/.test(pathname)
+    const ocorrenciasMobile = /^\/mobile\/ocorrencias(\/|$)/.test(pathname)
+    if ((checklistMobile && !codigos.includes('checklist')) ||
+        (ocorrenciasMobile && !codigos.includes('frota'))) {
+      return new NextResponse('Módulo indisponível.', { status: 403 })
     }
-  }
-
-  if (
-    isMobileOnly &&
-    !isMobileRoute(pathname) &&
-    pathname !== '/configuracoes' &&
-    pathname !== '/configuracoes/usuarios' &&
-    !pathname.startsWith('/offline')
-  ) {
-    return redirectWithSession('/mobile')
-  }
-
-  // Usuário administrativo que abrir a raiz vai para o dashboard.
-  if (pathname === '/' && isAdminAllowed) {
-    return redirectWithSession('/dashboard')
+    if (!mobile && !os && (!modulo || !codigos.includes(modulo)) &&
+        !['/configuracoes', '/configuracoes/usuarios'].includes(pathname)) {
+      return new NextResponse('Módulo indisponível.', { status: 403 })
+    }
   }
 
   return supabaseResponse

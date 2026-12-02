@@ -40,12 +40,12 @@ ManutencaoCarretasOSPage() {
 
 
   const supabase = await createClient()
-  const [ordens, gestor, setor] = await Promise.all([
+  const [ordens, permissao] = await Promise.all([
     carregarOrdensComProblema(acesso.modulo.id),
-    obterAcessoModulo('manutencao_carretas', 'aprovar'),
-    supabase.rpc('usuario_tem_setor_operacional_os', { p_setor_id: acesso.modulo.setor_id }),
+    supabase.rpc('usuario_pode_operar_os', { p_setor_id: acesso.modulo.setor_id,
+      p_modulo_id: acesso.modulo.id, p_acao: 'aprovar' }),
   ])
-  const podeGerir = Boolean(gestor && (acesso.perfil === 'admin' || setor.data === true))
+  const podeGerir = permissao.data === true
 
 
   return (

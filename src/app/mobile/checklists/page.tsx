@@ -11,6 +11,8 @@ import { MobileHeader } from '@/components/mobile/MobileHeader'
 import { MobileShell } from '@/components/system/mobile/MobileShell'
 import { TIPO_CHECKLIST_LABEL } from '@/lib/constants'
 import { listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
+import { createClient } from '@/lib/supabase/server'
+import { perfilSolicitante } from '@/lib/entrada-erp'
 
 type ChecklistMobile = {
   id: string
@@ -67,7 +69,10 @@ function statusVisual(status: string) {
 }
 
 export default async function MobileChecklistsPage() {
-  const veiculos = await listarVeiculosChecklistAutorizados()
+  const supabase = await createClient()
+  const [veiculos, perfil] = await Promise.all([
+    listarVeiculosChecklistAutorizados(), supabase.rpc('get_user_perfil'),
+  ])
   const dados = await listarChecklists({
     veiculo_ids: veiculos.map((veiculo) => veiculo.id),
   }).catch(() => [])
@@ -94,6 +99,8 @@ export default async function MobileChecklistsPage() {
         />
 
         <div className="space-y-3 px-4 py-4 pb-6">
+          {perfilSolicitante(perfil.data) && <Link href="/mobile/checklists/solicitacoes"
+            className="flex min-h-11 items-center rounded-lg border bg-white px-4 font-semibold">Acompanhar OS solicitadas</Link>}
           <Link
             href="/mobile/offline"
             className="flex min-h-action w-full items-center justify-center gap-2 rounded-[8px] border border-navy-100 bg-navy-50 px-4 text-sm font-semibold text-navy-800 active:bg-navy-100"

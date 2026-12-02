@@ -19,6 +19,7 @@ export async function alterarPrioridadeCarretas(id: string, prioridade: string) 
   }
 
   revalidatePath('/manutencao-carretas/os')
+  revalidatePath('/mobile/carretas')
   revalidatePath(`/os/${id}`)
   revalidatePath('/registro-vida')
   return { erro: null }

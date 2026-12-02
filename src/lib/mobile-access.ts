@@ -32,22 +32,3 @@ export function mobileModeUpdateFields(mobile: boolean, modules: MobileModule[],
   assertMobileEligibility(mobile, modules, grants)
   return { somente_mobile: mobile }
 }
-
-export function mobileLanding(profile: string | null, mobile: boolean): string {
-  if (mobile || profile === 'motorista') return '/mobile'
-  return '/dashboard'
-}
-
-export function isAllowedMobilePath(path: string, modules: MobileModule[]): boolean {
-  if (path === '/mobile' || path === '/mobile/perfil' || path === '/mobile/configuracoes/usuarios') return true
-  if (path.startsWith('/mobile/checklists') || path === '/mobile/historico' || path === '/mobile/offline' || path.startsWith('/mobile/custodia')) {
-    return modules.some((module) => module.codigo === 'checklist')
-  }
-  if (path.startsWith('/mobile/ocorrencias')) return modules.some((module) => module.codigo === 'frota')
-  return modules.some((module) => module.rota_mobile !== '/mobile' && (path === module.rota_mobile || path.startsWith(`${module.rota_mobile}/`)))
-}
-
-export function mobileRedirect(path: string, landing: string, modules: MobileModule[]): string | null {
-  if (!path.startsWith('/mobile')) return landing
-  return isAllowedMobilePath(path, modules) ? null : landing === path ? '/mobile' : landing
-}

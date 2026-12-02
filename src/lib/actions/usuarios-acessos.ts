@@ -381,6 +381,7 @@ export async function salvarAcessosUsuario(
     'diretoria',
     'gestor',
     'coordenador',
+    'supervisor',
     'motorista',
   ]
 
