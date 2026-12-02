@@ -308,6 +308,17 @@ SELECT pg_temp.assert_role_call(
     'authenticated direto registrar_pendencias_herdadas_checklist'
 );
 
+-- Desde 058, o roteamento exige checklist concluído, inclusive para administradores.
+SELECT pg_temp.assert_role_call(
+    'authenticated',
+    '05000000-0000-4000-8000-000000000001',
+    'SELECT * FROM public.processar_roteamento_checklist(''05000000-0000-4000-8000-000000000020''::uuid)',
+    TRUE,
+    'checklist em andamento nao pode ser roteado'
+);
+UPDATE public.checklists SET status = 'concluido', data_conclusao = now()
+WHERE id = '05000000-0000-4000-8000-000000000020';
+
 -- Roteamento vazio exercita snapshot de pendencias e recalc de status internos.
 SELECT pg_temp.assert_role_call(
     'authenticated',

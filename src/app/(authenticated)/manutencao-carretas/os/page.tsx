@@ -11,17 +11,18 @@ import {
 } from '@/components/ui/Card'
 
 import {
-  TabelaOrdensSetor,
-} from '@/components/operacional/PainelSetorOperacional'
+  FilaCarretas,
+} from '@/components/operacional/FilaCarretas'
 
 import {
-  carregarSetorOperacional,
+  carregarOrdensCarretas,
 } from '@/lib/actions/setores-operacionais'
 
 import {
   obterAcessoModulo,
 } from '@/lib/auth/modulos'
 
+import { createClient } from '@/lib/supabase/server'
 
 export default async function
 ManutencaoCarretasOSPage() {
@@ -38,10 +39,13 @@ ManutencaoCarretasOSPage() {
   }
 
 
-  const dados =
-    await carregarSetorOperacional(
-      'manutencao_carretas'
-    )
+  const supabase = await createClient()
+  const [ordens, gestor, setor] = await Promise.all([
+    carregarOrdensCarretas(acesso.modulo.id),
+    obterAcessoModulo('manutencao_carretas', 'aprovar'),
+    supabase.rpc('usuario_tem_setor_operacional_os', { p_setor_id: acesso.modulo.setor_id }),
+  ])
+  const podeGerir = Boolean(gestor && (acesso.perfil === 'admin' || setor.data === true))
 
 
   return (
@@ -57,9 +61,7 @@ ManutencaoCarretasOSPage() {
         <Card>
           <div className="p-5">
 
-            <TabelaOrdensSetor
-              ordens={dados.ordens}
-            />
+            <FilaCarretas ordens={ordens} podeGerir={podeGerir} />
 
           </div>
         </Card>

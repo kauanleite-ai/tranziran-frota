@@ -103,6 +103,16 @@ export type DadosSetorOperacional = {
     number
 }
 
+export type OrdemCarretas = OrdemSetorOperacional & { problema: string }
+
+type OrdemCarretasBanco = OrdemSetorOperacional & {
+  itens: {
+    ordem: number
+    metadata: { item_nome?: unknown; defeito_nome?: unknown } | null
+    defeito: { nome: string } | null
+  }[]
+}
+
 
 type OrdemBanco = {
   id: string
@@ -139,6 +149,37 @@ type OrdemBanco = {
 
   criado_em:
     string
+}
+
+export async function carregarOrdensCarretas(moduloId: string): Promise<OrdemCarretas[]> {
+  const supabase = await createClient()
+  const ordens: OrdemCarretas[] = []
+  const tamanhoPagina = 300
+  for (let inicio = 0; ; inicio += tamanhoPagina) {
+    const { data, error } = await supabase
+      .from('ordens_trabalho')
+      .select(`
+        id, numero, veiculo_id, checklist_id, origem_tipo, titulo, descricao, prioridade,
+        status, bloqueia_veiculo, prazo_em, criado_em, veiculo:veiculos(id, placa, codigo_frota),
+        itens:ordem_servico_itens(ordem, metadata, defeito:manutencao_defeitos(nome))
+      `)
+      .eq('modulo_id', moduloId)
+      .order('numero', { ascending: false })
+      .range(inicio, inicio + tamanhoPagina - 1)
+      .returns<OrdemCarretasBanco[]>()
+    if (error) throw new Error(error.message)
+    for (const { itens, ...ordem } of data) {
+      const problemas = itens.sort((a, b) => a.ordem - b.ordem).flatMap(item => {
+        const nome = typeof item.metadata?.item_nome === 'string' ? item.metadata.item_nome : ''
+        const defeito = typeof item.metadata?.defeito_nome === 'string'
+          ? item.metadata.defeito_nome : item.defeito?.nome
+        return [nome, defeito].filter(Boolean).join(' — ') || []
+      })
+      const problema = [...new Set(problemas)].join(' / ') || ordem.descricao?.trim() || ordem.titulo
+      ordens.push({ ...ordem, problema })
+    }
+    if (data.length < tamanhoPagina) return ordens
+  }
 }
 
 
