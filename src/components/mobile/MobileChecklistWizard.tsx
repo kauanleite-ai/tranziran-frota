@@ -1,5 +1,6 @@
 'use client'
 
+import { semFotosDaTentativa } from '@/lib/checklist-finalization-result'
 import {
   useEffect,
   useMemo,
@@ -1484,6 +1485,17 @@ respostas:
 
 
       if (!finalizacao.ok) {
+        if (finalizacao.rolledBack) {
+          setRespostas((atuais) => new Map(
+            Array.from(atuais, ([id, resposta]) => [id, semFotosDaTentativa(resposta)]),
+          ))
+          setFotosBase({})
+          setAvariasVisuais((estado) => ({
+            ...estado,
+            avarias: estado.avarias.map(semFotosDaTentativa),
+          }))
+          if (tipo === 'inicial') setEtapaFotosBaseConcluida(false)
+        }
         toastError(finalizacao.error)
         setFinalizando(false)
         return

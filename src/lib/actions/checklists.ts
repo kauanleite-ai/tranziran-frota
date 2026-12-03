@@ -2565,11 +2565,17 @@ export async function finalizarChecklistOnline(input: FinalizarChecklistInput) {
   } catch (error) {
     console.error('[finalizarChecklistOnline] falha na finalização', error)
     const rolledBack = error instanceof Error && error.message.startsWith('CHECKLIST_ROLLED_BACK:')
+    const evidenciaRejeitada = rolledBack && (
+      error.message.includes('evidências não pertencem a esta tentativa') ||
+      error.message.includes('fotos-base não pertencem ao perfil')
+    )
 
     return {
       ok: false as const,
       error: rolledBack
-        ? 'A finalização foi revertida. Revise o checklist e anexe novamente as evidências antes de enviar.'
+        ? evidenciaRejeitada
+          ? 'Uma ou mais fotos não pertencem a esta tentativa. Anexe fotos novas antes de reenviar.'
+          : 'A finalização foi revertida. Revise o checklist e anexe novamente as evidências antes de enviar.'
         : publicChecklistFinalizationError(error),
       rolledBack,
     }

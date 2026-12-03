@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, userAgent, type NextRequest } from 'next/server'
 import { carregarAcessoERP } from '@/lib/auth/entrada-erp'
-import { destinoEntradaERP, destinoInterno, moduloDesktop, perfilSolicitante } from '@/lib/entrada-erp'
+import { destinoChecklistExclusivo, destinoEntradaERP, destinoInterno, moduloDesktop, perfilSolicitante } from '@/lib/entrada-erp'
 
 const PUBLIC_ROUTES = ['/login', '/offline', '/manutencao/ocorrencias']
 const PWA_PUBLIC_ASSETS = [
@@ -103,14 +103,16 @@ export async function proxy(request: NextRequest) {
   const profile = await getPerfilUsuario(supabase, userId)
   const entrada = pathname === '/' || pathname === '/login'
   if (!profile) return entrada ? redirectWithSession('/dashboard') : supabaseResponse
-  if (pathname === '/login') {
-    const destino = destinoInterno(request.nextUrl.searchParams.get('redirectTo'))
-    if (destino) return redirectWithSession(destino)
-  }
   const campo = perfilSolicitante(profile.perfil) || profile.perfil === 'motorista'
   const acessoRestrito = profile.perfil !== 'admin' && (campo || profile.somente_mobile)
   if (entrada || (acessoRestrito && !publicRoute)) {
     const { codigos, filas } = await carregarAcessoERP(supabase, userId, profile.perfil)
+    const checklistExclusivo = destinoChecklistExclusivo(profile, codigos, pathname, publicRoute)
+    if (checklistExclusivo) return redirectWithSession(checklistExclusivo)
+    if (pathname === '/login') {
+      const destino = destinoInterno(request.nextUrl.searchParams.get('redirectTo'))
+      if (destino) return redirectWithSession(destino)
+    }
     const dispositivo = userAgent(request).device.type
     const celular = dispositivo === 'mobile' || dispositivo === 'tablet' || request.headers.get('sec-ch-ua-mobile') === '?1'
     if (entrada) return redirectWithSession(destinoEntradaERP(profile.perfil, celular, codigos, filas))

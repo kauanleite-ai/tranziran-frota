@@ -23,3 +23,7 @@ export function publicChecklistFinalizationError(error: unknown): string {
 
   return 'Não foi possível finalizar o checklist. Nenhum novo envio deve ser feito até verificar o status.'
 }
+
+export function semFotosDaTentativa<T extends { fotos: unknown[] }>(item: T): T {
+  return { ...item, fotos: [] }
+}

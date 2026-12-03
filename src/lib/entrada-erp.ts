@@ -46,6 +46,20 @@ export function setoresOperacionaisAutorizados(
   })
 }
 
+export function destinoChecklistExclusivo(
+  conta: { perfil: string; somente_mobile: boolean },
+  codigos: string[],
+  pathname: string,
+  rotaPublica: boolean,
+) {
+  if (!conta.somente_mobile || !codigos.includes('checklist')) return null
+  if (!perfilSolicitante(conta.perfil) && conta.perfil !== 'motorista') return null
+  if (pathname === '/login' || (!rotaPublica && !/^\/mobile(?:\/|$)/.test(pathname))) {
+    return '/mobile/checklists/novo'
+  }
+  return null
+}
+
 export function destinoEntradaERP(
   perfil: string | null, celular: boolean, codigos: string[],
   filas: { href: string; web: string }[],
