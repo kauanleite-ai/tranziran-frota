@@ -1495,6 +1495,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
 
   // Valida a proveniencia no servidor; não confia nos metadados enviados
   // pelo navegador. Checklists legados e offline sem metadados seguem intactos.
+  let kmPersistido = input.km ?? null
   let evidenciaKm = ''
   if (input.km_origem === 'questar') {
     if (!input.km_leitura_id) throw new Error('Leitura Questar obrigatoria para KM automatico.')
@@ -1522,7 +1523,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
     if (veiculoConfiguracao.km_atual !== null && finalReading.km < veiculoConfiguracao.km_atual) {
       throw new Error('O KM do cadastro está maior que a leitura Questar. Revise a divergência antes de finalizar.')
     }
-    input.km = finalReading.km
+    kmPersistido = finalReading.km
     evidenciaKm = `[KM Questar: ${finalReading.km} km | leitura final ${finalReading.id} | capturado ${finalReading.capturado_em} | leitura inicial ${leitura.id} ${leitura.km} km]`
   } else if (input.km_origem === 'nao_aplica') {
     const { data: codigoPerfil, error: erroPerfilKm } = await supabase
@@ -1532,6 +1533,8 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
       throw new Error('Somente carretas P4 podem dispensar hodometro.')
     }
     if (input.km !== undefined && input.km !== 0) throw new Error('Carreta P4 nao admite KM informado.')
+    // O formulário legado envia zero como marcador. O marco da P4 exige NULL.
+    kmPersistido = null
     evidenciaKm = '[KM: não se aplica — carreta P4]'
   } else if (input.km_origem === 'manual') {
     const motivo = input.km_justificativa?.trim() ?? ''
@@ -2499,7 +2502,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
         contexto_id: input.contexto_id,
         // O seletor desktop legado envia saída/retorno. O marco contínuo usa a natureza operacional.
         tipo: input.tipo === 'base' ? 'base' : naturezaEfetiva,
-        km: input.km ?? null,
+        km: kmPersistido,
         observacoes_gerais: observacoesComFonteKm,
         data_inicio: input.offline?.started_at,
         data_conclusao: input.offline?.finalized_at,
