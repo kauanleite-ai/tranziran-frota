@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  destinoChecklistExclusivo, destinoEntradaERP, destinoInterno, moduloDesktop, setoresOperacionaisAutorizados,
+  destinoEntradaERP, destinoInterno, moduloDesktop, setoresOperacionaisAutorizados,
 } from '../src/lib/entrada-erp'
 import { filtrarFilaOS, etapaOS } from '../src/lib/fila-os'
 
@@ -26,22 +26,19 @@ describe('entrada por dispositivo e escopo', () => {
   })
 
   it.each(['coordenador', 'supervisor'])('abre os checklists de %s sem conceder fila de gestão', perfil => {
-    expect(destinoEntradaERP(perfil, true, ['checklist'], [])).toBe('/mobile/checklists')
+    expect(destinoEntradaERP(perfil, true, ['checklist'], [])).toBe('/mobile/checklists/novo')
     expect(destinoEntradaERP(perfil, false, ['checklist'], [])).toBe('/checklists')
     expect(setoresOperacionaisAutorizados(perfil, setores, [grant('carretas', true, true)], ['carretas'])).toEqual([])
   })
 
-  it.each(['/', '/login', '/dashboard', '/checklists/novo'])('abre o novo checklist para conta somente mobile em %s', pathname => {
-    expect(destinoChecklistExclusivo({ perfil: 'coordenador', somente_mobile: true }, ['checklist', 'dashboard'], pathname, pathname === '/login')).toBe('/mobile/checklists/novo')
-  })
-
-  it('preserva navegação mobile, rotas públicas e entrada web dos perfis comuns', () => {
-    const conta = { perfil: 'coordenador', somente_mobile: true }
-    expect(destinoChecklistExclusivo(conta, ['checklist'], '/mobile/checklists/novo', false)).toBeNull()
-    expect(destinoChecklistExclusivo(conta, ['checklist'], '/primeiro-acesso', true)).toBeNull()
-    expect(destinoChecklistExclusivo(conta, ['dashboard'], '/', false)).toBeNull()
-    expect(destinoChecklistExclusivo({ ...conta, somente_mobile: false }, ['checklist'], '/', false)).toBeNull()
-    expect(destinoChecklistExclusivo({ ...conta, perfil: 'gestor' }, ['checklist'], '/', false)).toBeNull()
+  it('escolhe a interface do dispositivo e preserva links da mesma interface', () => {
+    const filas = [{ href: '/mobile/carretas', web: '/manutencao-carretas/os' }]
+    expect(destinoEntradaERP('coordenador', true, ['checklist', 'dashboard'], [], '/dashboard')).toBe('/mobile/checklists/novo')
+    expect(destinoEntradaERP('coordenador', false, ['checklist', 'dashboard'], [], '/mobile/checklists/novo')).toBe('/dashboard')
+    expect(destinoEntradaERP('gestor', true, ['manutencao_carretas'], filas, '/manutencao-carretas/os')).toBe('/mobile/carretas')
+    expect(destinoEntradaERP('gestor', true, ['manutencao_carretas'], filas, '/mobile/carretas/os/123')).toBe('/mobile/carretas/os/123')
+    expect(destinoEntradaERP('gestor', false, ['manutencao_carretas'], filas, '/mobile/carretas')).toBe('/manutencao-carretas/os')
+    expect(destinoEntradaERP('gestor', true, [], [])).toBe('/dashboard')
   })
 
   it('preserva link interno com filtros e rejeita destinos externos', () => {

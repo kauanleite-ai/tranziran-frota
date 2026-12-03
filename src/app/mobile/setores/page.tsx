@@ -6,7 +6,7 @@ import { sessaoOperacional } from '@/lib/auth/sessao-operacional'
 export default async function MobileSetores() {
   const { filas } = await sessaoOperacional()
   return (
-    <MobileShell>
+    <MobileShell rotaOrdens="/mobile/setores">
       <MobileHeader title="Setores" subtitle="Ordens de serviço" />
       <div className="space-y-3 p-4">
         {filas.length === 0 && <p>Nenhuma fila setorial autorizada.</p>}

@@ -62,7 +62,7 @@ export function DetalheOSMobile({ dados, voltar }: { dados: OSDetalhe; voltar: s
     : ordem.status === 'aberta' && proximaEtapa === 'em_execucao' ? 'Iniciar serviço' : 'Registrar tratativa'
 
   return (
-    <MobileShell>
+    <MobileShell rotaOrdens={voltar}>
       <MobileHeader title={`OS #${ordem.numero}`} subtitle={modulo.nome} backHref={voltar} />
       <div className="space-y-4 p-4">
         <section className="space-y-2 rounded-lg border bg-white p-4">

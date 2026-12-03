@@ -39,17 +39,23 @@ const tabs = [
 export function MobileShell({
   children,
   hideTabs = false,
+  rotaOrdens,
 }: {
   children: ReactNode
   hideTabs?: boolean
+  rotaOrdens?: string
 }) {
   const pathname = usePathname()
   const allowedCodes = useMobileNavigationCodes()
-  const visibleTabs = allowedCodes === null ? tabs : tabs.filter((tab) => {
+  const abasPermitidas = allowedCodes === null ? tabs : tabs.filter((tab) => {
     if (tab.href === '/mobile/checklists') return allowedCodes.includes('checklist')
     if (tab.href === '/mobile/ocorrencias') return allowedCodes.includes('frota')
     return true
   })
+
+  const visibleTabs = rotaOrdens
+    ? [{ label: 'Ordens de serviço', href: rotaOrdens, icon: ClipboardList }, tabs[3]]
+    : abasPermitidas
 
   function estaAtivo(href: string) {
     if (href === '/mobile') {

@@ -46,27 +46,17 @@ export function setoresOperacionaisAutorizados(
   })
 }
 
-export function destinoChecklistExclusivo(
-  conta: { perfil: string; somente_mobile: boolean },
-  codigos: string[],
-  pathname: string,
-  rotaPublica: boolean,
-) {
-  if (!conta.somente_mobile || !codigos.includes('checklist')) return null
-  if (!perfilSolicitante(conta.perfil) && conta.perfil !== 'motorista') return null
-  if (pathname === '/login' || (!rotaPublica && !/^\/mobile(?:\/|$)/.test(pathname))) {
-    return '/mobile/checklists/novo'
-  }
-  return null
-}
-
 export function destinoEntradaERP(
   perfil: string | null, celular: boolean, codigos: string[],
   filas: { href: string; web: string }[],
+  retorno?: string | null,
 ) {
-  if (celular && perfilSolicitante(perfil) && codigos.includes('checklist')) return '/mobile/checklists'
-  if (celular && perfil === 'motorista' && codigos.includes('checklist')) return '/mobile'
-  if (celular && perfil !== 'admin' && filas.length) return filas.length === 1 ? filas[0].href : '/mobile/setores'
+  const link = destinoInterno(retorno ?? null)
+  if (link && link !== '/' && celular === /^\/mobile(?:[/?#]|$)/.test(link)) return link
+  if (celular && (perfilSolicitante(perfil) || perfil === 'motorista') && codigos.includes('checklist')) {
+    return '/mobile/checklists/novo'
+  }
+  if (celular && filas.length) return filas.length === 1 ? filas[0].href : '/mobile/setores'
   if (perfil === 'admin' || codigos.includes('dashboard')) return '/dashboard'
   if (codigos.includes('checklist')) return '/checklists'
   if (filas.length) return filas[0].web

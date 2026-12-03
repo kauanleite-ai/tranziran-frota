@@ -10,7 +10,7 @@ export default async function MobileModulePage({ params }: { params: Promise<{ m
   const { fila, filas } = await exigirSetorMobile(modulo)
   const ordens = await carregarOrdensComProblema(fila.modulo.id)
   return (
-    <MobileShell>
+    <MobileShell rotaOrdens={fila.href}>
       <MobileHeader title={fila.modulo.nome} subtitle="Ordens de serviço" />
       <div className="space-y-4 p-4">
         {filas.length > 1 && <Link className="inline-flex min-h-11 items-center font-semibold text-navy-700" href="/mobile/setores">Trocar de setor</Link>}

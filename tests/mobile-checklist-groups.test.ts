@@ -110,7 +110,7 @@ describe('grupos operacionais do checklist MOBILE', () => {
 
   it('15 login mobile sempre termina na home operacional', async () => {
     const { destinoEntradaERP } = await import('../src/lib/entrada-erp')
-    expect(destinoEntradaERP('motorista', true, ['checklist'], [])).toBe('/mobile')
-    expect(destinoEntradaERP('coordenador', true, ['checklist'], [])).toBe('/mobile/checklists')
+    expect(destinoEntradaERP('motorista', true, ['checklist'], [])).toBe('/mobile/checklists/novo')
+    expect(destinoEntradaERP('coordenador', true, ['checklist'], [])).toBe('/mobile/checklists/novo')
   })
 })

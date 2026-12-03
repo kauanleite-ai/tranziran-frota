@@ -52,7 +52,8 @@ export default function LoginPage() {
       return
     }
 
-    window.location.replace(destinoInterno(new URLSearchParams(window.location.search).get('redirectTo')) ?? '/')
+    const destino = destinoInterno(new URLSearchParams(window.location.search).get('redirectTo'))
+    window.location.replace(destino ? `/?${new URLSearchParams({ redirectTo: destino })}` : '/')
   }
 
   return (

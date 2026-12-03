@@ -14,7 +14,7 @@ const allowed = (...ids: string[]) => authorizedMobileModules(modules, ids.map((
 
 describe('modo MOBILE', () => {
   it('desktop com dashboard concedido entra no dashboard', () => expect(destinoEntradaERP('gestor', false, ['dashboard'], [])).toBe('/dashboard'))
-  it('conta de campo com checklist entra na home mobile da operação', () => expect(destinoEntradaERP('motorista', true, ['checklist'], [])).toBe('/mobile'))
+  it('conta de campo com checklist entra no novo checklist mobile', () => expect(destinoEntradaERP('motorista', true, ['checklist'], [])).toBe('/mobile/checklists/novo'))
   it('operador no desktop com checklist entra na interface web', () => expect(destinoEntradaERP('coordenador', false, ['checklist'], [])).toBe('/checklists'))
   it('catálogo mobile respeita os módulos concedidos', () => {
     const selected = allowed('checklist', 'frota')
