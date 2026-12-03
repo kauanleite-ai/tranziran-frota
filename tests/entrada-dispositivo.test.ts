@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server'
 import { describe, expect, it, vi } from 'vitest'
 import { proxy } from '../src/proxy'
 
-const { contexto } = vi.hoisted(() => ({ contexto: { perfil: 'coordenador', codigos: ['checklist', 'dashboard'], filas: [] as { href: string; web: string }[] } }))
+const { contexto } = vi.hoisted(() => ({ contexto: { perfil: 'coordenador', codigos: ['checklist', 'dashboard'], filas: [] as { href: string; web: string; podeTratar?: boolean }[] } }))
 
 vi.mock('@supabase/ssr', () => ({
   createServerClient: () => ({
@@ -36,6 +36,28 @@ describe('entrada autenticada por dispositivo', () => {
     contexto.filas = []
     expect(await entrar(navegador, '/dashboard')).toBe(navegador === 'desktop'
       ? 'https://erp.example/dashboard' : 'https://erp.example/mobile/checklists/novo')
+  })
+
+  it.each(['iOS', 'Android'] as const)('abre novo checklist de Frota com fila de consulta em %s', async navegador => {
+    contexto.perfil = 'frota'
+    contexto.codigos = ['checklist', 'frota']
+    contexto.filas = [{ href: '/mobile/frota', web: '/frota/os', podeTratar: false }]
+    expect(await entrar(navegador, '/mobile/frota')).toBe('https://erp.example/mobile/checklists/novo')
+    expect(await entrar(navegador, '/mobile/checklists/novo?grupo=2')).toBe('https://erp.example/mobile/checklists/novo?grupo=2')
+  })
+
+  it('mantém a fila para o responsável pela tratativa do setor com acesso ao checklist', async () => {
+    contexto.perfil = 'manutencao'
+    contexto.codigos = ['checklist', 'manutencao_carretas']
+    contexto.filas = [{ href: '/mobile/carretas', web: '/manutencao-carretas/os', podeTratar: true }]
+    expect(await entrar('iOS', '/')).toBe('https://erp.example/mobile/carretas')
+  })
+
+  it('mantém o destino autorizado quando o usuário não tem acesso ao checklist', async () => {
+    contexto.perfil = 'auditor'
+    contexto.codigos = ['registro_vida']
+    contexto.filas = []
+    expect(await entrar('Android', '/')).toBe('https://erp.example/registro-vida')
   })
 
   it.each(['iOS', 'Android', 'desktop'] as const)('abre a fila autorizada de Carretas em %s', async navegador => {

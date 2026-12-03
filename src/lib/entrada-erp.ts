@@ -41,6 +41,7 @@ export function setoresOperacionaisAutorizados(
     if (!admin && (!modulo.setor_id || !setores.includes(modulo.setor_id) || !grant)) return []
     return [{
       ...rotas, slug, modulo, href: `/mobile/${slug}`,
+      podeTratar: admin || grant?.pode_editar === true,
       podeAprovar: admin || grant?.pode_aprovar === true,
     }]
   })
@@ -48,14 +49,15 @@ export function setoresOperacionaisAutorizados(
 
 export function destinoEntradaERP(
   perfil: string | null, celular: boolean, codigos: string[],
-  filas: { href: string; web: string }[],
+  filas: { href: string; web: string; podeTratar?: boolean; podeAprovar?: boolean }[],
   retorno?: string | null,
 ) {
   const link = destinoInterno(retorno ?? null)
-  if (link && link !== '/' && celular === /^\/mobile(?:[/?#]|$)/.test(link)) return link
-  if (celular && (perfilSolicitante(perfil) || perfil === 'motorista') && codigos.includes('checklist')) {
-    return '/mobile/checklists/novo'
+  const gestao = perfil === 'gestor' || perfil === 'admin' || filas.some(fila => fila.podeTratar || fila.podeAprovar)
+  if (celular && !gestao && codigos.includes('checklist')) {
+    return link?.startsWith('/mobile/checklists/') ? link : '/mobile/checklists/novo'
   }
+  if (link && link !== '/' && celular === /^\/mobile(?:[/?#]|$)/.test(link)) return link
   if (celular && filas.length) return filas.length === 1 ? filas[0].href : '/mobile/setores'
   if (perfil === 'admin' || codigos.includes('dashboard')) return '/dashboard'
   if (codigos.includes('checklist')) return '/checklists'

@@ -20,6 +20,17 @@ describe('entrada por dispositivo e escopo', () => {
     expect(destinoEntradaERP('gestor', false, ['manutencao_carretas'], filas)).toBe('/manutencao-carretas/os')
   })
 
+  it('distingue leitura de responsabilidade pela OS no perfil de Frota', () => {
+    const consultar = setoresOperacionaisAutorizados('frota', setores, [grant('carretas', false)], ['carretas'])
+    expect(destinoEntradaERP('frota', true, ['checklist'], consultar)).toBe('/mobile/checklists/novo')
+
+    const tratar = setoresOperacionaisAutorizados('frota', setores, [grant('carretas', true)], ['carretas'])
+    expect(destinoEntradaERP('frota', true, ['checklist'], tratar)).toBe('/mobile/carretas')
+
+    const priorizar = setoresOperacionaisAutorizados('frota', setores, [grant('carretas', false, true)], ['carretas'])
+    expect(destinoEntradaERP('frota', true, ['checklist'], priorizar)).toBe('/mobile/carretas')
+  })
+
   it('exige o setor e o grant de leitura mesmo com edição concedida', () => {
     expect(setoresOperacionaisAutorizados('gestor', setores, [grant('borracharia', true)], ['carretas'])).toEqual([])
     expect(setoresOperacionaisAutorizados('gestor', setores, [{ ...grant('carretas', true), pode_visualizar: false }], ['carretas'])).toEqual([])
