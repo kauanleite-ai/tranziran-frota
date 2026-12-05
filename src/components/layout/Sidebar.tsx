@@ -10,6 +10,7 @@ import {
 
 import {
   AlertTriangle,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react'
 
 import {
+  useId,
   useMemo,
   useState,
 } from 'react'
@@ -38,10 +40,12 @@ import {
   cn,
 } from '@/utils'
 import {
-  navigationItemIsActive,
+  activeNavigationHref,
+  type NavigationSection,
   type NavigationIconName,
   visibleNavigationSections,
 } from '@/lib/navigation-redesign'
+import { useToast } from '@/components/ui/Toast'
 
 
 const NAVIGATION_ICONS: Record<NavigationIconName, LucideIcon> = {
@@ -57,6 +61,70 @@ const NAVIGATION_ICONS: Record<NavigationIconName, LucideIcon> = {
   wrench: Wrench,
 }
 
+
+const SECTION_ICONS: Record<string, NavigationIconName> = {
+  'Visão geral': 'dashboard',
+  'Inspeção': 'checklist',
+  'Ordens de serviço': 'wrench',
+  'Gestão de frota': 'truck',
+  'Rotinas': 'clock',
+  'Consulta': 'document',
+  'Administração': 'settings',
+}
+
+function NavigationGroup({ section, activeHref, pathname, collapsed, onExpand }: {
+  section: NavigationSection
+  activeHref?: string
+  pathname: string
+  collapsed: boolean
+  onExpand: () => void
+}) {
+  const groupActive = section.items.some((item) => item.href === activeHref)
+  const [open, setOpen] = useState(groupActive)
+  const id = useId()
+  const Icon = NAVIGATION_ICONS[SECTION_ICONS[section.label] ?? 'document']
+  const single = section.items.length === 1
+  const expanded = open && !collapsed
+
+  function renderLink(item: NavigationSection['items'][number], nested = false) {
+    const ItemIcon = NAVIGATION_ICONS[item.icon]
+    const active = item.href === activeHref
+    return (
+      <Link key={item.href} href={item.href} prefetch={false} aria-label={collapsed ? item.label : undefined}
+        title={collapsed ? item.label : undefined}
+        aria-current={active ? (pathname === item.href ? 'page' : 'location') : undefined}
+        className={cn('relative flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium',
+          active ? 'bg-[#294363] text-white' : 'text-[#D2DEED] hover:bg-white/10 hover:text-white',
+          collapsed && 'justify-center px-0', nested && 'pl-3 text-[13px]')}>
+        {active && <span aria-hidden="true" className="absolute inset-y-1 left-0 w-[3px] rounded-r bg-[#E60024]" />}
+        <ItemIcon aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+        {!collapsed && <span className="min-w-0 flex-1 leading-snug">{item.label}</span>}
+      </Link>
+    )
+  }
+
+  if (single) return renderLink(section.items[0])
+  return (
+    <div>
+      <button type="button" aria-expanded={expanded} aria-controls={id}
+        aria-label={collapsed ? section.label : undefined} title={collapsed ? section.label : undefined}
+        onClick={() => {
+          if (collapsed) { onExpand(); setOpen(true) }
+          else setOpen((value) => !value)
+        }}
+        className={cn('flex min-h-10 w-full items-center gap-2.5 rounded-md px-2.5 text-left text-sm font-semibold',
+          groupActive ? 'bg-white/[0.07] text-white' : 'text-[#D2DEED] hover:bg-white/10 hover:text-white',
+          collapsed && 'justify-center px-0')}>
+        <Icon aria-hidden="true" className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+        {!collapsed && <><span className="min-w-0 flex-1">{section.label}</span>
+          {expanded ? <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" /> : <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0" />}</>}
+      </button>
+      <div id={id} hidden={!expanded} className="ml-3 mt-1 space-y-1 border-l border-white/15 pl-2">
+        {expanded && section.items.map((item) => renderLink(item, true))}
+      </div>
+    </div>
+  )
+}
 
 interface SidebarProps {
   userName?: string
@@ -120,49 +188,39 @@ export function Sidebar({
     )
 
 
+  const activeHref = activeNavigationHref(pathname, secoesVisiveis)
+  const toast = useToast()
+  const [loggingOut, setLoggingOut] = useState(false)
+
   async function handleLogout() {
-
-    const supabase =
-      createClient()
-
-
-    await supabase
-      .auth
-      .signOut()
-
-
-    router.push(
-      '/login'
-    )
+    if (loggingOut) return
+    setLoggingOut(true)
+    try {
+      const { error } = await createClient().auth.signOut()
+      if (error) throw error
+      router.replace('/login')
+      router.refresh()
+    } catch {
+      toast.error('Não foi possível sair. Tente novamente.')
+      setLoggingOut(false)
+    }
   }
-
-
-  function ativo(
-    href: string
-  ) {
-
-    return navigationItemIsActive(
-      pathname,
-      href
-    )
-  }
-
 
   return (
     <aside
       className={cn(
         'trz-sidebar sticky left-0 top-0 z-40 flex h-screen shrink-0 flex-col',
-        'border-r border-white/10 bg-navy-900 text-white',
+        'border-r border-white/10 bg-[#10233D] text-white',
         'transition-[width] duration-200',
         collapsed
           ? 'w-[72px]'
-          : 'w-sidebar'
+          : 'w-[248px]'
       )}
     >
 
       <div
         className="
-          flex h-16
+          flex h-20
           shrink-0
           items-center
           border-b
@@ -182,6 +240,8 @@ export function Sidebar({
                     )
                   }
                   aria-label="Expandir menu"
+                  aria-expanded={false}
+                  aria-controls="trz-navigation"
                   className="
                     relative mx-auto
                     grid h-touch w-touch
@@ -224,6 +284,7 @@ export function Sidebar({
                       min-w-0 flex-1
                       items-center
                       rounded-[6px]
+                      border-l-[3px] border-[#E60024]
                       bg-white
                       px-2.5
                     "
@@ -232,7 +293,7 @@ export function Sidebar({
                     <Image
                       src="/branding/logo-tranziran.png"
                       alt="Tranziran"
-                      width={126}
+                      width={164}
                       height={32}
                       priority
                       className="
@@ -254,12 +315,14 @@ export function Sidebar({
                       )
                     }
                     aria-label="Recolher menu"
+                    aria-expanded={true}
+                    aria-controls="trz-navigation"
                     className="
                       grid h-touch w-touch
                       shrink-0
                       place-items-center
                       rounded-[6px]
-                      text-white/45
+                      text-[#A6B8CE]
                       transition-colors
                       hover:bg-white/10
                       hover:text-white
@@ -277,147 +340,14 @@ export function Sidebar({
       </div>
 
 
-      <nav
-        className="
-          trz-r3-sidebar-scroll
-          min-h-0 flex-1
-          overflow-y-auto
-          px-2 py-3
-        "
-      >
-
-        {
-          secoesVisiveis.map(
-            (
-              secao,
-              indice
-            ) => (
-
-              <div
-                key={
-                  secao.label
-                }
-                className={cn(
-                  indice > 0 &&
-                    'mt-5'
-                )}
-              >
-
-                {
-                  !collapsed &&
-                  (
-                    <p
-                      className="
-                        mb-1.5
-                        px-2
-                        text-[10px]
-                        font-semibold
-                        uppercase
-                        tracking-[0.12em]
-                        text-white/35
-                      "
-                    >
-                      {
-                        secao.label
-                      }
-                    </p>
-                  )
-                }
-
-
-                <div className="space-y-0.5">
-
-                  {
-                    secao.items.map(
-                      (
-                        item
-                      ) => {
-
-                        const Icon =
-                          NAVIGATION_ICONS[item.icon]
-
-                        const isActive =
-                          ativo(
-                            item.href
-                          )
-
-
-                        return (
-                          <Link
-                            key={
-                              item.href
-                            }
-                            href={
-                              item.href
-                            }
-                            title={
-                              collapsed
-                                ? item.label
-                                : undefined
-                            }
-                            className={cn(
-                              'relative flex min-h-touch items-center gap-2.5 rounded-[6px] px-2.5',
-                              'text-[13px] font-medium transition-colors duration-100',
-                              isActive
-                                ? 'bg-white/10 text-white'
-                                : 'text-white/62 hover:bg-white/[0.06] hover:text-white',
-                              collapsed &&
-                                'justify-center px-0'
-                            )}
-                          >
-
-                            {
-                              isActive &&
-                              (
-                                <span
-                                  className="
-                                    absolute
-                                    left-0 top-2
-                                    h-5 w-[2px]
-                                    rounded-r-full
-                                    bg-white
-                                  "
-                                />
-                              )
-                            }
-
-
-                            <Icon
-                              className="
-                                h-4 w-4
-                                shrink-0
-                              "
-                              strokeWidth={
-                                isActive
-                                  ? 2
-                                  : 1.7
-                              }
-                            />
-
-
-                            {
-                              !collapsed &&
-                              (
-                                <span className="truncate">
-                                  {
-                                    item.label
-                                  }
-                                </span>
-                              )
-                            }
-
-                          </Link>
-                        )
-                      }
-                    )
-                  }
-
-                </div>
-
-              </div>
-            )
-          )
-        }
+      <nav id="trz-navigation" aria-label="Navegação principal"
+        className="trz-r3-sidebar-scroll min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-4">
+        {!collapsed && <p className="px-2.5 pb-2 text-[11px] font-semibold uppercase tracking-widest text-[#A6B8CE]">Operação</p>}
+        {secoesVisiveis.map((secao) => (
+          <NavigationGroup key={`${pathname}:${secao.label}`} section={secao}
+            activeHref={activeHref} pathname={pathname} collapsed={collapsed}
+            onExpand={() => setCollapsed(false)} />
+        ))}
       </nav>
 
 
@@ -485,7 +415,7 @@ export function Sidebar({
                     truncate
                     text-[10px]
                     capitalize
-                    text-white/40
+                    text-[#A6B8CE]
                   "
                 >
                   {
@@ -504,11 +434,12 @@ export function Sidebar({
             onClick={
               handleLogout
             }
+            disabled={loggingOut}
             title="Sair"
-            aria-label="Sair"
+            aria-label={loggingOut ? "Saindo" : "Sair"}
             className={cn(
               'grid h-touch w-touch shrink-0 place-items-center rounded-[6px]',
-              'text-white/40 transition-colors',
+              'text-[#A6B8CE] transition-colors',
               'hover:bg-white/[0.06] hover:text-red-300',
               collapsed &&
                 'hidden'
@@ -531,14 +462,15 @@ export function Sidebar({
               onClick={
                 handleLogout
               }
+              disabled={loggingOut}
               title="Sair"
-              aria-label="Sair"
+              aria-label={loggingOut ? "Saindo" : "Sair"}
               className="
                 mx-auto mt-1
                 grid h-touch w-touch
                 place-items-center
                 rounded-[6px]
-                text-white/40
+                text-[#A6B8CE]
                 hover:bg-white/[0.06]
                 hover:text-red-300
               "

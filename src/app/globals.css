@@ -1043,7 +1043,12 @@ button.trz-metric-cell:hover {
 
 /* Shell desktop */
 .trz-r3-shell {
-  background: #F7F8FA;
+  background: #F2F6FC;
+  font-family: 'Barlow', 'Segoe UI', system-ui, sans-serif;
+}
+
+.trz-r3-shell .trz-erp-main {
+  background: #F2F6FC;
 }
 
 

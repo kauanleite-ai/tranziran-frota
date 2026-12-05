@@ -60,6 +60,10 @@ Record<string, string> = {
   lavagem:
     'Operação / Lavagem',
 
+  'manutencao-leves': 'Operação / Manutenção de leves',
+
+  abastecimento: 'Operação / Abastecimento',
+
   'manutencao-carretas':
     'Operação / Carretas',
 
@@ -104,19 +108,18 @@ export function Header({
   return (
     <header
       className={cn(
-        'flex min-h-[76px] shrink-0 items-center justify-between gap-5',
-        'border-b border-line bg-white px-5 md:px-7',
+        'flex min-h-[104px] shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-2',
+        'border-b border-line bg-white px-5 py-4 md:px-7',
         className
       )}
     >
 
-      <div className="min-w-0 py-3">
+      <div className="min-w-0 flex-1">
 
         <p
           className="
-            truncate
             text-xs
-            font-semibold
+            font-semibold uppercase tracking-wider
             text-ink-muted
           "
         >
@@ -126,19 +129,19 @@ export function Header({
 
         <div
           className="
-            mt-0.5
-            flex items-baseline
-            gap-3
+            mt-1
+            flex flex-col
+            gap-1
           "
         >
 
           <h1
+            style={{ fontFamily: "'Barlow Condensed', 'Barlow', 'Segoe UI', sans-serif" }}
             className="
-              truncate
-              text-2xl
+              text-[28px] leading-tight
               font-bold
               tracking-[-0.02em]
-              text-ink
+              text-[#0E2C68]
             "
           >
             {title}
@@ -150,10 +153,8 @@ export function Header({
             (
               <p
                 className="
-                  hidden truncate
-                  text-xs
+                  text-sm leading-relaxed
                   text-ink-muted
-                  xl:block
                 "
               >
                 {subtitle}
@@ -166,7 +167,7 @@ export function Header({
       </div>
 
 
-      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+      {action && <div className="flex max-w-full flex-wrap items-center gap-2">{action}</div>}
 
     </header>
   )
