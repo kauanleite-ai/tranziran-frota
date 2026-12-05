@@ -146,6 +146,8 @@ interface VeiculosClienteProps {
   veiculosIniciais: Veiculo[]
   empresas: Empresa[]
   unidades: Unidade[]
+  statusInicial?: '' | 'ativo'
+  checklistInicial?: '' | 'pendente'
 }
 
 
@@ -297,6 +299,8 @@ export function VeiculosCliente({
   veiculosIniciais,
   empresas,
   unidades,
+  statusInicial = '',
+  checklistInicial = '',
 }: VeiculosClienteProps) {
 
   const router =
@@ -328,7 +332,7 @@ export function VeiculosCliente({
     filtroStatus,
     setFiltroStatus,
   ] =
-    useState('')
+    useState(statusInicial as string)
 
 
   const [
@@ -349,7 +353,7 @@ export function VeiculosCliente({
     filtroChecklist,
     setFiltroChecklist,
   ] =
-    useState('')
+    useState(checklistInicial as string)
 
 
   const [
@@ -529,8 +533,8 @@ export function VeiculosCliente({
                 (
                   filtroChecklist ===
                     'pendente' &&
-                  !veiculo
-                    .checklist_base_concluido
+                  veiculo
+                    .checklist_base_concluido === false
                 )
 
 

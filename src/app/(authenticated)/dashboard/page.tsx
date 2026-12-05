@@ -1,10 +1,9 @@
+import Link from 'next/link'
+import { obterAcessoModulo } from '@/lib/auth/modulos'
 import { createClient } from '@/lib/supabase/server'
 import { Header } from '@/components/layout/Header'
 import { Badge } from '@/components/ui/Badge'
-import {
-  ErpMetricStrip,
-  type ErpMetricItem,
-} from '@/components/erp/ErpMetricStrip'
+import type { ErpMetricItem } from '@/components/erp/ErpMetricStrip'
 import { ErpPanel } from '@/components/erp/ErpPanel'
 import {
   AlertTriangle,
@@ -14,12 +13,15 @@ import {
 } from 'lucide-react'
 import { formatarData } from '@/utils'
 
+export const dynamic = 'force-dynamic'
+
 async function getDashboardData() {
   const supabase = await createClient()
 
   const [
     veiculosResultado,
     semChecklistResultado,
+    comChecklistResultado,
     vencidasResultado,
     abertasResultado,
     criticasResultado,
@@ -28,6 +30,8 @@ async function getDashboardData() {
     supabase.from('veiculos').select('*', { count: 'exact', head: true }).eq('status', 'ativo'),
     supabase.from('veiculos').select('*', { count: 'exact', head: true })
       .eq('status', 'ativo').eq('checklist_base_concluido', false),
+    supabase.from('veiculos').select('*', { count: 'exact', head: true })
+      .eq('status', 'ativo').eq('checklist_base_concluido', true),
     supabase.from('auditoria_agendamentos').select('*', { count: 'exact', head: true })
       .eq('status', 'vencida'),
     supabase.from('ocorrencias').select('*', { count: 'exact', head: true })
@@ -40,7 +44,7 @@ async function getDashboardData() {
     `).eq('status', 'concluido').order('data_conclusao', { ascending: false }).limit(5),
   ])
 
-  const resultados = [veiculosResultado, semChecklistResultado, vencidasResultado,
+  const resultados = [veiculosResultado, semChecklistResultado, comChecklistResultado, vencidasResultado,
     abertasResultado, criticasResultado, ultimosResultado]
   const erros = resultados.flatMap((resultado) => resultado.error ? [resultado.error] : [])
   if (erros.length > 0) {
@@ -66,10 +70,14 @@ async function getDashboardData() {
   const ocorrenciasAbertas = abertasResultado.count
   const ocorrenciasCriticas = criticasResultado.count
   const ultimosChecklists = ultimosResultado.data
+  if ([totalVeiculos, semChecklistBase, comChecklistResultado.count, auditoriasVencidas, auditoriasEmBreve, ocorrenciasAbertas, ocorrenciasCriticas].some((n) => n === null) || ultimosChecklists === null) {
+    throw new Error('Consulta do dashboard retornou dados incompletos.')
+  }
 
   return {
     totalVeiculos: totalVeiculos ?? 0,
     semChecklistBase: semChecklistBase ?? 0,
+    comChecklistBase: comChecklistResultado.count ?? 0,
     auditoriasVencidas:
       auditoriasVencidas ?? 0,
     auditoriasEmBreve:
@@ -111,6 +119,11 @@ export default async function DashboardPage() {
     )
   }
 
+  const [acessoFrota, acessoChecklist, acessoDashboard, acessoCarretas, acessoVida] = await Promise.all([
+    obterAcessoModulo('frota'), obterAcessoModulo('checklist'), obterAcessoModulo('dashboard'),
+    obterAcessoModulo('manutencao_carretas'), obterAcessoModulo('registro_vida'),
+  ])
+  const admin = [acessoFrota, acessoChecklist, acessoDashboard, acessoCarretas, acessoVida].some((a) => a?.perfil === 'admin')
   const metricas: ErpMetricItem[] = [
     {
       key: 'veiculos',
@@ -180,15 +193,44 @@ export default async function DashboardPage() {
             Confirme o projeto Supabase configurado antes de cadastrar veículos novamente.
           </div>
         )}
-        <ErpMetricStrip
-          items={metricas}
-          columns={6}
-        />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+          {metricas.map((item) => {
+            const href = acessoFrota && item.key === 'veiculos' ? '/veiculos?status=ativo'
+              : acessoFrota && item.key === 'sem-checklist' ? '/veiculos?status=ativo&checklist=pendente'
+              : admin && item.key.startsWith('auditorias') ? '/auditorias'
+              : acessoFrota && (item.key === 'ocorrencias' || item.key === 'criticas') ? '/ocorrencias' : null
+            const label = item.key.startsWith('auditorias') ? 'Consultar auditorias' : item.key === 'ocorrencias' || item.key === 'criticas' ? 'Consultar ocorrências' : 'Consultar veículos filtrados'
+            return <section key={item.key} className="rounded-[8px] border border-line bg-white p-4">
+              <div className="text-xs font-semibold uppercase tracking-wide text-ink-muted">{item.label}</div>
+              <div className="mt-1 flex items-center gap-2"><span className={`trz-metric-dot is-${item.tone ?? 'blue'}`} /><strong className="text-3xl font-bold tabular-nums text-navy-900">{item.value}</strong></div>
+              {href && <Link href={href} className="mt-2 inline-flex min-h-8 items-center text-sm font-semibold text-navy-700 underline-offset-4 hover:underline">{label} <span aria-hidden="true" className="ml-1">›</span></Link>}
+            </section>
+          })}
+        </div>
+        <div className="grid gap-4 xl:grid-cols-2">
+          <ErpPanel title="Cobertura de inspeções" description="Checklist base da frota ativa">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm"><strong className="text-xl tabular-nums text-navy-900">{dados.comChecklistBase} / {dados.totalVeiculos}</strong><span className="text-ink-muted">Veículos com base concluída</span></div>
+            <progress className="mt-3 h-3 w-full accent-[#0E2C68]" aria-label="Cobertura de checklist base" max={Math.max(1, dados.totalVeiculos)} value={dados.comChecklistBase} />
+            <p className="mt-2 text-sm text-ink-muted">{dados.semChecklistBase} veículo(s) com checklist base pendente.</p>
+          </ErpPanel>
+          <ErpPanel title="Atalhos de gestão" description="Acesse o módulo correspondente à sua tarefa">
+            <div className="grid gap-2 sm:grid-cols-2">
+              {[
+                acessoChecklist && { href: '/checklists', label: 'Consultar checklists' },
+                acessoFrota && { href: '/frota/os', label: 'Ordens de serviço de frota' },
+                acessoCarretas && { href: '/manutencao-carretas', label: 'Gestão de carretas' },
+                acessoVida && { href: '/registro-vida', label: 'Linha de Vida' },
+              ].map((item) => item && <Link key={item.href} href={item.href} className="flex min-h-11 items-center justify-between rounded-md border border-line bg-surface-subtle px-3 text-sm font-semibold text-navy-900 hover:bg-navy-50">{item.label}<span aria-hidden="true">›</span></Link>)}
+              {!acessoChecklist && !acessoFrota && !acessoCarretas && !acessoVida && <p className="text-sm text-ink-muted">Nenhum atalho adicional autorizado.</p>}
+            </div>
+          </ErpPanel>
+        </div>
 
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(280px,1fr)]">
           <ErpPanel
             title="Atividade recente"
             description="Últimos 5 checklists concluídos"
+            actions={acessoChecklist && <Link href="/checklists" className="text-sm font-semibold text-navy-700 hover:underline">Ver todos</Link>}
             noPadding
           >
             {dados.ultimosChecklists.length === 0 ? (
@@ -262,8 +304,7 @@ export default async function DashboardPage() {
                           >
                             <td>
                               <span className="trz-mono font-semibold text-[#123E8A]">
-                                {veiculo?.placa ??
-                                  '—'}
+                                {acessoChecklist ? <Link href={`/checklists/${c.id as string}`} className="hover:underline">{veiculo?.placa ?? 'Ver checklist'}</Link> : (veiculo?.placa ?? '—')}
                               </span>
 
                               {veiculo?.codigo_frota && (

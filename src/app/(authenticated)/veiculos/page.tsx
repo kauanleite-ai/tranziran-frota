@@ -12,7 +12,10 @@ import {
 } from './VeiculosCliente'
 
 
-export default async function VeiculosPage() {
+export default async function VeiculosPage({ searchParams }: { searchParams: Promise<{ status?: string; checklist?: string }> }) {
+  const params = await searchParams
+  const statusInicial = params.status === 'ativo' ? 'ativo' : ''
+  const checklistInicial = params.checklist === 'pendente' ? 'pendente' : ''
 
   const [
     veiculos,
@@ -24,17 +27,14 @@ export default async function VeiculosPage() {
       listarEmpresas(),
       listarUnidades(),
     ])
-      .catch(
-        () => [
-          [],
-          [],
-          [],
-        ]
-      )
+
 
 
   return (
     <VeiculosCliente
+      key={`${statusInicial}:${checklistInicial}`}
+      statusInicial={statusInicial}
+      checklistInicial={checklistInicial}
       veiculosIniciais={
         veiculos as never
       }
