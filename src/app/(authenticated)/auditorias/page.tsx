@@ -4,8 +4,8 @@ import { AuditoriasCliente } from './AuditoriasCliente'
 
 export default async function AuditoriasPage() {
   const [agendamentos, historico] = await Promise.all([
-    listarAgendamentos().catch(() => []),
-    listarAuditorias().catch(() => []),
+    listarAgendamentos(),
+    listarAuditorias(),
   ])
 
   return (

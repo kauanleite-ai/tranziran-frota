@@ -93,7 +93,8 @@ export default async function OcorrenciasPage() {
     .order('criado_em', { ascending: false })
 
   if (error) {
-    console.error('Erro ao buscar ocorrências:', error)
+    console.error('Erro ao buscar ocorrências:', error.code)
+    throw new Error('Não foi possível consultar ocorrências.')
   }
 
   const ocorrencias = (data ?? []) as unknown as Ocorrencia[]
