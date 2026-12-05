@@ -9,7 +9,7 @@ import {
   submissionFingerprintSource,
 } from '@/lib/offline/fingerprint'
 import { assertPerfilChecklistAutorizado, listarVeiculosChecklistAutorizados } from '@/lib/actions/checklist-profile-access'
-import { publicChecklistFinalizationError } from '@/lib/checklist-finalization-result'
+import { publicChecklistFinalizationError, rollbackDefinitivoChecklist } from '@/lib/checklist-finalization-result'
 import { dividirIdsVeiculos } from '@/lib/dividir-ids-veiculos'
 import { isFreshReading } from '@/lib/telemetria/questar-odometro'
 
@@ -1428,24 +1428,32 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   }
   const hash = await sha256Hex(input)
   const admin = createAdminClient()
-  const anterior = await admin.from('checklists')
-    .select('id, responsavel_id, finalizacao_hash, finalizacao_resultado, offline_operation_id, offline_payload_hash, offline_sync_status')
-    .eq('id', checklistId).maybeSingle()
-  if (anterior.error) throw new Error('Erro ao verificar tentativa de checklist.')
-  if (anterior.data) {
-    const ficha = anterior.data
-    if (ficha.responsavel_id !== user.id) throw new Error('CHECKLIST_CONFLICT: tentativa de finalização divergente.')
-    if (ficha.finalizacao_hash === hash && ficha.finalizacao_resultado) {
-      return { ...(ficha.finalizacao_resultado as ResultadoFinalizacao), notificacoes: [], idempotentReplay: true }
+  const ator = user.id
+  // Reutiliza a identidade e o resultado atômico da migration 057.
+  async function consultarTentativaConfirmada() {
+    const anterior = await admin.from('checklists')
+      .select('id, responsavel_id, finalizacao_hash, finalizacao_resultado, offline_operation_id, offline_payload_hash, offline_sync_status')
+      .eq('id', checklistId).maybeSingle()
+    if (anterior.error) throw new Error('Erro ao verificar tentativa de checklist.')
+    if (anterior.data) {
+      const ficha = anterior.data
+      if (ficha.responsavel_id !== ator) throw new Error('CHECKLIST_CONFLICT: tentativa de finalização divergente.')
+      if (ficha.finalizacao_hash === hash && ficha.finalizacao_resultado) {
+        return { ...(ficha.finalizacao_resultado as ResultadoFinalizacao), notificacoes: [], idempotentReplay: true }
+      }
+      if (!ficha.finalizacao_hash && input.offline &&
+          ficha.offline_operation_id === input.offline.operation_id &&
+          ficha.offline_payload_hash === input.offline.payload_hash && ficha.offline_sync_status === 'COMPLETED') {
+        return { checklistId, dataProximaAuditoria: null, ordensGeradas: [],
+          validacoesPendencias: [], notificacoes: [], idempotentReplay: true }
+      }
+      throw new Error('CHECKLIST_CONFLICT: tentativa de finalização divergente.')
     }
-    if (!ficha.finalizacao_hash && input.offline &&
-        ficha.offline_operation_id === input.offline.operation_id &&
-        ficha.offline_payload_hash === input.offline.payload_hash && ficha.offline_sync_status === 'COMPLETED') {
-      return { checklistId, dataProximaAuditoria: null, ordensGeradas: [],
-        validacoesPendencias: [], notificacoes: [], idempotentReplay: true }
-    }
-    throw new Error('CHECKLIST_CONFLICT: tentativa de finalização divergente.')
+    return null
   }
+
+  const confirmada = await consultarTentativaConfirmada()
+  if (confirmada) return confirmada
 
   let enviouAoBanco = false
   try {
@@ -2489,7 +2497,7 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   }
 
   enviouAoBanco = true
-  const { data, error } = await admin.rpc('persistir_finalizacao_checklist', {
+  const persistir = () => admin.rpc('persistir_finalizacao_checklist', {
     p_ator: user.id,
     p_hash: hash,
     p_dados: {
@@ -2522,14 +2530,28 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
     },
   })
 
-  if (error) {
-    // Falhas de transporte podem ter chegado depois do COMMIT. Só a resposta
-    // definitiva do Postgres permite remover uploads da tentativa revertida.
-    if (/^[0-9A-Z]{5}$/.test(error.code) && !error.message.includes('CONFLICT')) {
+  let respostaRpc: Awaited<ReturnType<typeof persistir>>
+  try {
+    respostaRpc = await persistir()
+  } catch (error) {
+    // Uma rejeição do transporte não comprova que a transação falhou.
+    const recuperada = await consultarTentativaConfirmada()
+    if (recuperada) return recuperada
+    throw error
+  }
+
+  const { data, error } = respostaRpc
+  if (error || !data) {
+    // A resposta pode ter sido perdida depois do COMMIT. A consulta também
+    // valida autor e hash; se falhar ou divergir, nunca limpa as evidências.
+    const recuperada = await consultarTentativaConfirmada()
+    if (recuperada) return recuperada
+    if (error && rollbackDefinitivoChecklist(error)) {
       await limparFotosFinalizacaoRevertida(input, user.id)
       throw new Error(`CHECKLIST_ROLLED_BACK: ${error.message}`)
     }
-    throw new Error(error.message)
+    // Ausência do registro não prova rollback de uma operação ainda em curso.
+    throw new Error(error?.message ?? 'Confirmação da finalização indisponível.')
   }
 
   const resultado = data as ResultadoFinalizacao
@@ -2548,6 +2570,9 @@ export async function finalizarChecklist(input: FinalizarChecklistInput) {
   return { ...resultado, notificacoes }
   } catch (error) {
     if (!enviouAoBanco) {
+      // Outra requisição da mesma tentativa pode ter confirmado enquanto validávamos.
+      const recuperada = await consultarTentativaConfirmada()
+      if (recuperada) return recuperada
       await limparFotosFinalizacaoRevertida(input, user.id)
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(message.startsWith('OFFLINE_CONFLICT')

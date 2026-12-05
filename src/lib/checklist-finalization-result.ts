@@ -27,3 +27,11 @@ export function publicChecklistFinalizationError(error: unknown): string {
 export function semFotosDaTentativa<T extends { fotos: unknown[] }>(item: T): T {
   return { ...item, fotos: [] }
 }
+
+// Apenas erros explícitos de dados, restrições, autorização ou regra de
+// negócio provam rejeição da transação. Conexão, timeout, SQLSTATE 40003
+// (statement_completion_unknown) e erros de gateway preservam a tentativa.
+export function rollbackDefinitivoChecklist(error: { code?: string; message: string }): boolean {
+  return !error.message.includes('CONFLICT') &&
+    /^(?:22[0-9A-Z]{3}|23[0-9A-Z]{3}|42501|P0001)$/.test(error.code ?? '')
+}
