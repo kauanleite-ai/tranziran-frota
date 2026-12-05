@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CorruptedChecklistAttemptError,
   clearChecklistAttempt,
   freezeChecklistAttempt,
   readChecklistAttempt,
@@ -41,5 +42,45 @@ describe('identidade da finalização online', () => {
     expect(readChecklistAttempt(storage, 'coordenador')).toEqual(fixture)
     clearChecklistAttempt(storage, 'coordenador', fixture.checklist_id!)
     expect(freezeChecklistAttempt(storage, 'coordenador', nova)).toEqual(nova)
+  })
+})
+
+describe('proteção de tentativa armazenada', () => {
+  const key = 'tranziran:checklist-envio:v1:coordenador'
+  it.each([
+    '', '{', 'null', '[]', '{}',
+    JSON.stringify({ ...fixture, checklist_id: null }),
+    JSON.stringify({ ...fixture, veiculo_id: '' }),
+    JSON.stringify({ ...fixture, template_version_id: 7 }),
+    JSON.stringify({ ...fixture, tipo: 'invalido' }),
+    JSON.stringify({ ...fixture, respostas: [null] }),
+    JSON.stringify({ ...fixture, respostas: [{ item_id: 'item', resposta: 'invalida' }] }),
+  ])('preserva registro inválido e impede sobrescrita ou limpeza (%s)', raw => {
+    const storage = sessionStorageFixture()
+    storage.setItem(key, raw)
+    expect(() => readChecklistAttempt(storage, 'coordenador')).toThrow(CorruptedChecklistAttemptError)
+    expect(() => freezeChecklistAttempt(storage, 'coordenador', fixture)).toThrow(CorruptedChecklistAttemptError)
+    expect(() => clearChecklistAttempt(storage, 'coordenador', fixture.checklist_id!)).toThrow(CorruptedChecklistAttemptError)
+    expect(storage.getItem(key)).toBe(raw)
+  })
+
+  it('isola a tentativa inválida por usuário sem impedir outro usuário', () => {
+    const storage = sessionStorageFixture()
+    storage.setItem(key, '{')
+    freezeChecklistAttempt(storage, 'outra-conta', fixture)
+    expect(readChecklistAttempt(storage, 'outra-conta')).toEqual(fixture)
+    expect(storage.getItem(key)).toBe('{')
+  })
+
+  it('distingue falha de leitura de ausência de tentativa', () => {
+    const storage = { ...sessionStorageFixture(), getItem: () => { throw new Error('storage indisponível') } }
+    expect(() => freezeChecklistAttempt(storage, 'coordenador', fixture)).toThrow('storage indisponível')
+  })
+
+  it('preserva resposta nula e dados legados válidos', () => {
+    const storage = sessionStorageFixture()
+    const valid: FinalizarChecklistInput = { ...fixture, tipo: 'retorno', respostas: [{ item_id: 'item', resposta: null }] }
+    freezeChecklistAttempt(storage, 'coordenador', valid)
+    expect(readChecklistAttempt(storage, 'coordenador')).toEqual(valid)
   })
 })

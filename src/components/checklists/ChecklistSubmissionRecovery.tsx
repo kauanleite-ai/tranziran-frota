@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { FinalizarChecklistInput } from '@/lib/actions/checklists'
-import { readChecklistAttempt } from '@/lib/checklist-submission-attempt'
+import { CorruptedChecklistAttemptError, readChecklistAttempt } from '@/lib/checklist-submission-attempt'
 import { enviarChecklistOnline, obterDonoDaTentativa } from '@/lib/enviar-checklist-online'
 
 export function ChecklistSubmissionRecovery({ mobile = false }: { mobile?: boolean }) {
@@ -16,7 +16,12 @@ export function ChecklistSubmissionRecovery({ mobile = false }: { mobile?: boole
     let active = true
     void obterDonoDaTentativa().then(actor => {
       if (active) setAttempt(readChecklistAttempt(window.sessionStorage, actor))
-    }).catch(() => {})
+    }).catch((error: unknown) => {
+      if (!active) return
+      setMessage(error instanceof CorruptedChecklistAttemptError
+        ? error.message
+        : 'Não foi possível verificar a tentativa anterior. Confira a sessão e o armazenamento do navegador antes de enviar outro checklist.')
+    })
     return () => { active = false }
   }, [])
 
