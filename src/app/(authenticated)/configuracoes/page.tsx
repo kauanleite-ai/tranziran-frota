@@ -27,7 +27,8 @@ ConfiguracoesPage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
-  const { data: perfil } = await supabase.from('usuarios_perfis').select('perfil, ativo').eq('user_id', user.id).single()
+  const { data: perfil, error: perfilError } = await supabase.from('usuarios_perfis').select('perfil, ativo').eq('user_id', user.id).single()
+  if (perfilError) throw new Error('Não foi possível consultar o perfil de acesso.')
   if (!perfil?.ativo) redirect('/login')
   const isAdmin = perfil.perfil === 'admin'
 
@@ -36,15 +37,9 @@ ConfiguracoesPage() {
     unidades,
   ] =
     isAdmin ? await Promise.all([
-      listarEmpresas()
-        .catch(
-          () => []
-        ),
+      listarEmpresas(),
 
-      listarUnidades()
-        .catch(
-          () => []
-        ),
+      listarUnidades(),
     ]) : [[], []]
 
 

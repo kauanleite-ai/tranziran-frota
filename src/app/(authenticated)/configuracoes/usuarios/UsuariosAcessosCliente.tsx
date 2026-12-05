@@ -171,6 +171,7 @@ function PermissaoCheckbox({
     >
       <input
         type="checkbox"
+        aria-label={label}
         checked={checked}
         disabled={disabled}
         onChange={(event) =>
@@ -849,6 +850,7 @@ export function UsuariosAcessosCliente({
                       <button
                         key={usuario.user_id}
                         type="button"
+                        aria-pressed={selecionado}
                         onClick={() =>
                           setSelecionadoId(
                             usuario.user_id
