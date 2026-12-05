@@ -7,7 +7,7 @@ import { decodeMobileDraftSnapshot } from '@/lib/checklist-drafts/mobile-snapsho
 import { pendingMobileDraft, createMobileDraftSession } from '@/lib/checklist-drafts/mobile-session'
 import { submitProtectedMobileDraft } from '@/lib/checklist-drafts/mobile-reconcile'
 import { useEffect, useRef, useState } from 'react'
-import { createLocalChecklistDraftRepository } from '@/lib/checklist-drafts/local-storage'
+import { getBrowserChecklistDraftRepository } from '@/lib/checklist-drafts/indexed-db'
 import { discardEditingDraft, isEditingDraft } from '@/lib/checklist-drafts/discard'
 import type { ChecklistDraft, DraftList } from '@/lib/checklist-drafts/repository'
 import { readChecklistAttempt } from '@/lib/checklist-submission-attempt'
@@ -29,7 +29,7 @@ export function MobileChecklistDrafts({ userId, vehicles }: Props) {
     async function load() {
       try {
         if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
-        const list = await createLocalChecklistDraftRepository(window.localStorage).list(userId)
+        const list = await getBrowserChecklistDraftRepository().list(userId)
         if (active) { setResult(list); setMessage('') }
       } catch {
         if (active) { setResult(null); setMessage('Não foi possível consultar os rascunhos neste dispositivo. Nenhum registro foi removido.') }
@@ -49,7 +49,7 @@ export function MobileChecklistDrafts({ userId, vehicles }: Props) {
     setMessage('')
     try {
       if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
-      const repository = createLocalChecklistDraftRepository(window.localStorage)
+      const repository = getBrowserChecklistDraftRepository()
       const list = await repository.list(userId)
       if (list.corruptedKeys.length || list.drafts.some(draft => draft.payload.phase !== 'editing')) throw new Error('Há um registro protegido. Verifique antes de descartar.')
       await discardEditingDraft(repository, userId, confirm, () => !!readChecklistAttempt(window.sessionStorage, userId))
@@ -70,7 +70,7 @@ export function MobileChecklistDrafts({ userId, vehicles }: Props) {
     setMessage('')
     try {
       if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
-      const repository = createLocalChecklistDraftRepository(window.localStorage)
+      const repository = getBrowserChecklistDraftRepository()
       const current = await repository.get(userId, draft.id)
       if (!current || current.revision !== draft.revision || !vehicles.some(vehicle => vehicle.id === current.payload.vehicleId)) throw new Error('Registro alterado ou fora do acesso atual.')
       const session = createMobileDraftSession(() => repository, current)

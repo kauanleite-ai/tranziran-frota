@@ -31,7 +31,7 @@ import {
   MobileChecklistWizard,
 } from './MobileChecklistWizard'
 import { MobileDriverPicker } from './MobileDriverPicker'
-import { createLocalChecklistDraftRepository } from '@/lib/checklist-drafts/local-storage'
+import { getBrowserChecklistDraftRepository } from '@/lib/checklist-drafts/indexed-db'
 import { assertMobileDraftResume, decodeMobileDraftSnapshot, type MobileDraftHeader } from '@/lib/checklist-drafts/mobile-snapshot'
 import { assertNoProtectedDraft, initialMobileDraft } from '@/lib/checklist-drafts/mobile-session'
 import { obterDonoDaTentativa } from '@/lib/enviar-checklist-online'
@@ -712,7 +712,7 @@ export function MobileChecklistClient({
     setCarregando(true)
     try {
       if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
-      const repository = createLocalChecklistDraftRepository(window.localStorage)
+      const repository = getBrowserChecklistDraftRepository()
       await assertNoProtectedDraft(repository, userId)
       if (readChecklistAttempt(window.sessionStorage, userId)) throw new Error('Confirme o envio anterior antes de retomar.')
       const draft = await repository.get(userId, resumeId)
@@ -796,7 +796,7 @@ export function MobileChecklistClient({
 
     try {
       if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
-      const repository = createLocalChecklistDraftRepository(window.localStorage)
+      const repository = getBrowserChecklistDraftRepository()
       await assertNoProtectedDraft(repository, userId)
       if (readChecklistAttempt(window.sessionStorage, userId)) throw new Error('Confirme o envio anterior antes de iniciar.')
 

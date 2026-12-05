@@ -127,3 +127,6 @@ export function createLocalChecklistDraftRepository(storage: DraftStorage): Chec
     },
   }
 }
+
+// Shared format for the transactional migration. Keep legacy validation intact.
+export { prefix as draftStoragePrefix, keyFor as draftStorageKey, decode as decodeStoredDraft, isPayload as isDraftPayload }

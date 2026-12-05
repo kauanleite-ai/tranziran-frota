@@ -1,7 +1,7 @@
 'use client'
 
 import { semFotosDaTentativa } from '@/lib/checklist-finalization-result'
-import { createLocalChecklistDraftRepository } from '@/lib/checklist-drafts/local-storage'
+import { getBrowserChecklistDraftRepository } from '@/lib/checklist-drafts/indexed-db'
 import { createMobileDraftSession } from '@/lib/checklist-drafts/mobile-session'
 import { submitProtectedMobileDraft } from '@/lib/checklist-drafts/mobile-reconcile'
 import { decodeMobileDraftSnapshot, encodeMobileDraftSnapshot, restoreMobileWizardState } from '@/lib/checklist-drafts/mobile-snapshot'
@@ -257,7 +257,7 @@ export function MobileChecklistWizard({
 
 
   const [restored] = useState(() => restoreMobileWizardState(decodeMobileDraftSnapshot(draft.payload)))
-  const [draftSession] = useState(() => createMobileDraftSession(() => createLocalChecklistDraftRepository(window.localStorage), draft))
+  const [draftSession] = useState(() => createMobileDraftSession(() => getBrowserChecklistDraftRepository(), draft))
   const [draftError, setDraftError] = useState('')
   const [envioPendente, setEnvioPendente] = useState(false)
   const sendingRef = useRef(false)
