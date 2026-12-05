@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { MobileChecklistDrafts } from '@/components/mobile/MobileChecklistDrafts'
 import {
   ArrowRight,
   ClipboardCheck,
@@ -70,6 +71,7 @@ function statusVisual(status: string) {
 
 export default async function MobileChecklistsPage() {
   const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
   const [veiculos, perfil] = await Promise.all([
     listarVeiculosChecklistAutorizados(), supabase.rpc('get_user_perfil'),
   ])
@@ -99,6 +101,7 @@ export default async function MobileChecklistsPage() {
         />
 
         <div className="space-y-3 px-4 py-4 pb-6">
+          {user && veiculos.length > 0 && <MobileChecklistDrafts key={user.id} userId={user.id} vehicles={veiculos.map(({ id, placa }) => ({ id, placa }))} />}
           {perfilSolicitante(perfil.data) && <Link href="/mobile/checklists/solicitacoes"
             className="flex min-h-11 items-center rounded-lg border bg-white px-4 font-semibold">Acompanhar OS solicitadas</Link>}
           <Link

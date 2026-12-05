@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { MobileChecklistDrafts } from '@/components/mobile/MobileChecklistDrafts'
 import { redirect } from 'next/navigation'
 import { groupsFromProfiles } from '@/lib/mobile-checklist-groups'
 import { dividirIdsVeiculos } from '@/lib/dividir-ids-veiculos'
@@ -284,6 +285,10 @@ export default async function MobileHomePage() {
             pb-6
           "
         >
+
+          {acesso.codigos.includes('checklist') && authorizedProfiles.length > 0 && (
+            <MobileChecklistDrafts key={user.id} userId={user.id} vehicles={authorizedVehicles.map(({ id, placa }) => ({ id, placa }))} />
+          )}
 
           <section
             className="
