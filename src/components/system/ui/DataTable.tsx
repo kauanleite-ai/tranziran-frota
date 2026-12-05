@@ -220,7 +220,7 @@ export function DataTable<T>({
   ) {
 
     if (
-      !onRowClick
+      !onRowClick || event.target !== event.currentTarget
     ) {
       return
     }
@@ -548,10 +548,10 @@ export function DataTable<T>({
                           }
                           onClick={
                             onRowClick
-                              ? () =>
-                                  onRowClick(
-                                    row
-                                  )
+                              ? (event) => {
+                                  if (event.target instanceof Element && event.target.closest('button, a, input, select, textarea, label, [role="button"], [role="link"], [contenteditable="true"]')) return
+                                  onRowClick(row)
+                                }
                               : undefined
                           }
                           onKeyDown={

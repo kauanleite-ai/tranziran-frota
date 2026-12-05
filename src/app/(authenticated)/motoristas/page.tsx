@@ -8,7 +8,7 @@ export default async function MotoristasPage() {
     listarMotoristas(),
     listarEmpresas(),
     listarUnidades(),
-  ]).catch(() => [[], [], []])
+  ])
 
   return (
     <div className="flex-1 flex flex-col">
