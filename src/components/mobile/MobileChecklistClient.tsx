@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import {
   useMemo,
   useRef,
@@ -397,6 +398,7 @@ export function MobileChecklistClient({
     )
 
 
+  const [duplicateDrafts, setDuplicateDrafts] = useState<ChecklistDraft[]>([])
   const starting = useRef(false)
 
   const veiculoSelecionado =
@@ -707,8 +709,8 @@ export function MobileChecklistClient({
   }
 
 
-  async function retomar() {
-    if (!resumeId || starting.current) return
+  async function retomar(draftId: string) {
+    if (!draftId || starting.current) return
     starting.current = true
     setCarregando(true)
     try {
@@ -716,7 +718,7 @@ export function MobileChecklistClient({
       const repository = getBrowserChecklistDraftRepository()
       await assertNoProtectedDraft(repository, userId)
       if (readChecklistAttempt(window.sessionStorage, userId)) throw new Error('Confirme o envio anterior antes de retomar.')
-      const draft = await repository.get(userId, resumeId)
+      const draft = await repository.get(userId, draftId)
       if (!draft) throw new Error('Rascunho não encontrado neste dispositivo.')
       const snapshot = decodeMobileDraftSnapshot(draft.payload)
       const vehicle = veiculos.find(item => item.id === snapshot.vehicleId)
@@ -733,8 +735,11 @@ export function MobileChecklistClient({
         validationKeys: pendenciasAtivas.map(item => [item.ordem_id, item.item_id, item.defeito_id, JSON.stringify(item.contexto_chave ?? {})].join('|')),
       })
       if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
+      await assertNoProtectedDraft(repository, userId)
+      if (readChecklistAttempt(window.sessionStorage, userId)) throw new Error('Confirme o envio anterior antes de retomar.')
       const current = await repository.get(userId, draft.id)
       if (!current || current.revision !== draft.revision) throw new Error('Rascunho alterado. Tente novamente.')
+      setDuplicateDrafts([])
       setWizard({ draft, veiculoId: snapshot.vehicleId, motoristaId: snapshot.driverId, tipo: snapshot.nature,
         checklistPerfilId: result.perfil.id, perfilCodigo: result.perfil.codigo, perfilNome: result.perfil.nome,
         layoutMobile: result.perfil.layout_mobile, contextoId: result.contexto.contexto_id, contextoNome: result.contexto.contexto_nome,
@@ -847,8 +852,13 @@ export function MobileChecklistClient({
         profileCode: resultado.perfil.codigo, contextId: resultado.contexto.contexto_id, templateVersionId: resultado.template_version_id,
         nature: resultado.natureza as NaturezaChecklist, km: Number(km), kmOrigin: kmOrigem, kmReadingId: kmLeituraId,
         kmReason: kmOrigem === 'manual' ? kmJustificativa.trim() : '', startedAt }
-      const draft = await repository.save({ userId, id: crypto.randomUUID(), payload: initialMobileDraft(header,
-        categorias.flatMap(category => category.checklist_items.filter(item => !item.documento_central).map(item => item.id))) }, null)
+      const start = await repository.startMobileDraft({ userId, id: crypto.randomUUID(), payload: initialMobileDraft(header,
+        categorias.flatMap(category => category.checklist_items.filter(item => !item.documento_central).map(item => item.id))) })
+      if (start.kind === 'existing') {
+        setDuplicateDrafts(start.drafts)
+        return
+      }
+      const draft = start.draft
       setWizard({
         draft,
         veiculoId,
@@ -974,7 +984,26 @@ export function MobileChecklistClient({
   if (resumeId) return (
     <section className="space-y-3 p-4">
       <p className="text-sm text-ink-muted">O acesso e a configuração do checklist serão conferidos antes de recuperar o preenchimento.</p>
-      <button type="button" disabled={carregando} className="min-h-11 rounded-md bg-navy-800 px-4 text-white" onClick={() => void retomar()}>{carregando ? 'Verificando…' : 'Retomar preenchimento'}</button>
+      <button type="button" disabled={carregando} className="min-h-11 rounded-md bg-navy-800 px-4 text-white" onClick={() => void retomar(resumeId)}>{carregando ? 'Verificando…' : 'Retomar preenchimento'}</button>
+    </section>
+  )
+
+  if (duplicateDrafts.length) return (
+    <section className="space-y-3 p-4" aria-label="Checklist já iniciado">
+      <h2 className="text-lg font-semibold text-ink">Já existe um checklist em andamento</h2>
+      <p className="text-sm text-ink-muted">Continue o preenchimento original. As respostas, o motorista e as fotos existentes serão preservados.</p>
+      {duplicateDrafts.map(draft => (
+        <div key={draft.id} className="space-y-2 rounded-[8px] border border-line bg-white p-3">
+          <p className="text-sm font-semibold text-ink">{veiculos.find(vehicle => vehicle.id === draft.payload.vehicleId)?.placa}</p>
+          <p className="text-xs text-ink-muted">Última alteração: {new Date(draft.updatedAt).toLocaleString('pt-BR')}</p>
+          <button type="button" disabled={carregando} className="min-h-11 rounded-md bg-navy-800 px-3 text-sm font-semibold text-white" onClick={() => void retomar(draft.id)}>{carregando ? 'Verificando…' : 'Continuar checklist'}</button>
+        </div>
+      ))}
+      <p className="text-xs text-ink-muted">Para iniciar do zero, descarte o rascunho pela lista, após confirmar que não precisa mais dele.</p>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={carregando} className="min-h-11 rounded-md border border-line px-3 text-sm" onClick={() => setDuplicateDrafts([])}>Voltar à seleção</button>
+        {!carregando && <Link href="/mobile/checklists" className="inline-flex min-h-11 items-center rounded-md border border-line px-3 text-sm">Ver rascunhos</Link>}
+      </div>
     </section>
   )
 

@@ -1,4 +1,5 @@
 import type { ChecklistDraft, ChecklistDraftRepository, DraftList } from './repository'
+import { decodeMobileDraftSnapshot } from './mobile-snapshot'
 import { isDraftPhoto, photoAcknowledged, photoPathMatchesDraft, sameSlot, slotPhotos, type DraftPhoto, type DraftPhotoCapture } from './photo-queue'
 import { decodeStoredDraft, draftStorageKey, draftStoragePrefix, isDraftPayload } from './local-storage'
 
@@ -48,7 +49,10 @@ function legacyEntries(storage: LegacyStorage, prefix: string): [string, string]
   return [...entries].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
 }
 
+export type MobileDraftStartResult = { kind: 'created'; draft: ChecklistDraft } | { kind: 'existing'; drafts: ChecklistDraft[] }
+
 export function createIndexedChecklistDraftRepository(options: Options): ChecklistDraftRepository & {
+  startMobileDraft(input: Pick<ChecklistDraft, 'userId' | 'id' | 'payload'>): Promise<MobileDraftStartResult>
   listPhotos(userId: string, id: string): Promise<DraftPhoto[]>
   capturePhotos(userId: string, id: string, captures: readonly DraftPhotoCapture[], max: number, visibleCount: number): Promise<DraftPhoto[]>
   markPhotoUploaded(userId: string, id: string, photoId: string): Promise<void>
@@ -149,6 +153,31 @@ export function createIndexedChecklistDraftRepository(options: Options): Checkli
   }
 
   return {
+    async startMobileDraft(input) {
+      if (!isDraftPayload(input.payload)) throw new Error('Dados de rascunho não serializáveis.')
+      const payload = JSON.parse(JSON.stringify(input.payload)) as ChecklistDraft['payload']
+      const target = decodeMobileDraftSnapshot(payload)
+      const { userId, id } = input
+      // A busca e a criação usam a mesma transação readwrite, inclusive entre abas.
+      return transact(userId, async (records, range, photos): Promise<MobileDraftStartResult> => {
+        const list = await listRecords(records, range, userId)
+        if (list.corruptedKeys.length || list.drafts.some(draft => draft.payload.phase !== 'editing')) {
+          throw new Error('Há um envio pendente ou registro protegido. Verifique os rascunhos antes de iniciar.')
+        }
+        const matches = list.drafts.filter(draft => {
+          // Não ignorar snapshots inválidos: não é possível identificar sua inspeção com segurança.
+          const existing = decodeMobileDraftSnapshot(draft.payload)
+          return existing.vehicleId === target.vehicleId && existing.profileCode === target.profileCode &&
+            existing.contextId === target.contextId && existing.nature === target.nature
+        })
+        if (matches.length) return { kind: 'existing', drafts: matches }
+        checkRevision(await read(records, userId, id), null)
+        if ((await readPhotos(photos, userId, id)).length) throw new Error('Há fotos locais para esta identificação. Dados preservados.')
+        const draft: ChecklistDraft = { version: 1, userId, id, revision: 1, updatedAt: new Date().toISOString(), payload }
+        await request(records.add(JSON.stringify(draft), draftStorageKey(userId, id)))
+        return { kind: 'created', draft }
+      })
+    },
     listPhotos(userId, id) {
       return transact(userId, async (records, _range, photos) => {
         const list = await readPhotos(photos, userId, id)
