@@ -113,7 +113,7 @@ export function FilaOS({ ordens, rotaDetalhe, carretas = false, podeAprovar = fa
                     {solicitacoes && <p className="text-xs text-ink-muted">Setor: <strong className="text-ink-secondary">{order.modulo?.nome ?? 'Indisponível'}</strong></p>}
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="rounded-full bg-navy-50 px-2.5 py-1 font-semibold text-navy-700">{ETAPAS_OS[currentStage]}</span>
-                      <span className="text-ink-muted">Próxima: {actionLabel}</span>
+                      <span className="text-ink-muted">Etapa prevista: {actionLabel}</span>
                     </div>
                   </div>
 
@@ -121,7 +121,7 @@ export function FilaOS({ ordens, rotaDetalhe, carretas = false, podeAprovar = fa
                     className="flex min-h-action items-center justify-between border-t border-line bg-surface-subtle px-4 text-sm font-semibold text-navy-700 transition-colors hover:bg-navy-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-navy-700"
                     href={`${rotaDetalhe}/${order.id}`}
                   >
-                    {actionLabel}
+                    {solicitacoes || currentStage === 'concluida' ? 'Consultar OS' : 'Ver ordem de serviço'}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </article>

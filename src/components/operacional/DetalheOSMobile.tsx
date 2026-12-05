@@ -79,7 +79,7 @@ export function DetalheOSMobile({ dados, voltar }: { dados: OSDetalhe; voltar: s
             <strong className="trz-workflow-value">
               {podeEditar && opcoes.length > 0
                 ? acao
-                : proximaAcaoOS(ordem.status) ?? 'Nenhuma ação pendente'}
+                : !podeEditar && opcoes.length > 0 ? 'Somente consulta' : proximaAcaoOS(ordem.status) ?? 'Nenhuma ação pendente'}
             </strong>
           </div>
         </section>
@@ -147,7 +147,10 @@ export function DetalheOSMobile({ dados, voltar }: { dados: OSDetalhe; voltar: s
               </label>
               {evidencia && <p className="break-words text-sm">Selecionado: {evidencia.name}</p>}
             </>}
-            <button className="min-h-12 w-full rounded-[8px] bg-navy-700 px-4 font-semibold text-white disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-ink-muted"
+            {tratativa.trim().length < 3 || (resolvendo && (!evidencia || solucao.trim().length < 3)) ? (
+              <p className="text-sm text-ink-muted">{resolvendo ? 'Informe a tratativa, a solução e anexe a evidência para continuar.' : 'Informe a tratativa com pelo menos três caracteres para continuar.'}</p>
+            ) : null}
+            <button type="submit" aria-busy={enviando} className="min-h-12 w-full rounded-[8px] bg-navy-700 px-4 font-semibold text-white disabled:cursor-not-allowed disabled:bg-line-strong disabled:text-ink-muted"
               disabled={tratativa.trim().length < 3 || (resolvendo && (!evidencia || solucao.trim().length < 3))}>
               {enviando ? 'Enviando…' : acao}
             </button>
