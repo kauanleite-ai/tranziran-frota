@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useRef } from 'react'
+import { useState, useRef, useLayoutEffect } from 'react'
 import { Camera, X, Loader2, ImageIcon } from 'lucide-react'
 import { cn } from '@/utils'
 import { uploadFoto, type FotoUploadResult } from '@/lib/storage'
 import { useToast } from '@/components/ui/Toast'
+import { enviarLoteFotos } from '@/lib/foto-upload-lote'
 
 interface FotoUploadProps {
   bucket: 'checklist-fotos' | 'auditoria-fotos' | 'ocorrencia-fotos'
@@ -19,43 +20,33 @@ export function FotoUpload({ bucket, pasta, fotos, onChange, obrigatorio, maxFot
   const { error: toastError } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
   const [enviando, setEnviando] = useState(false)
+  const emEnvio = useRef(false)
+  const publicarAtual = useRef(onChange)
+  useLayoutEffect(() => { publicarAtual.current = onChange }, [onChange])
   const [previews, setPreviews] = useState<Map<string, string>>(new Map())
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
-    if (files.length === 0) return
+    if (files.length === 0 || emEnvio.current) return
 
-    if (fotos.length + files.length > maxFotos) {
-      toastError(`Máximo de ${maxFotos} foto(s) por item.`)
-      return
-    }
-
+    emEnvio.current = true
     setEnviando(true)
     try {
-      for (const file of files) {
-        if (!file.type.startsWith('image/')) {
-          toastError('Apenas arquivos de imagem são permitidos.')
-          continue
-        }
-        if (file.size > 15 * 1024 * 1024) {
-          toastError('Imagem muito grande (máx. 15MB).')
-          continue
-        }
-
-        const previewUrl = URL.createObjectURL(file)
+      await enviarLoteFotos(files, fotos, maxFotos, async (file) => {
         const resultado = await uploadFoto(file, bucket, pasta)
+        const previewUrl = URL.createObjectURL(file)
         setPreviews((prev) => new Map(prev).set(resultado.storage_path, previewUrl))
-        onChange([...fotos, resultado])
-      }
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Erro ao enviar foto.')
+        return resultado
+      }, toastError, (novas) => publicarAtual.current(novas))
     } finally {
+      emEnvio.current = false
       setEnviando(false)
       if (inputRef.current) inputRef.current.value = ''
     }
   }
 
   function removerFoto(path: string) {
+    if (emEnvio.current) return
     onChange(fotos.filter((f) => f.storage_path !== path))
     const preview = previews.get(path)
     if (preview) URL.revokeObjectURL(preview)
@@ -82,6 +73,8 @@ export function FotoUpload({ bucket, pasta, fotos, onChange, obrigatorio, maxFot
               <button
                 type="button"
                 onClick={() => removerFoto(foto.storage_path)}
+                disabled={enviando}
+                aria-label={`Remover ${foto.nome_original}`}
                 className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center transition-colors"
               >
                 <X className="w-2.5 h-2.5 text-white" />
