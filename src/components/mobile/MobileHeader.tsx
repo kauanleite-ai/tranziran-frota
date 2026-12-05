@@ -58,7 +58,7 @@ export function MobileHeader({
               }
               aria-label="Voltar"
               className="
-                grid h-11 w-11
+                grid h-12 w-12
                 shrink-0
                 place-items-center
                 rounded-[8px]
@@ -88,7 +88,7 @@ export function MobileHeader({
           <h1
             className="
               truncate
-              text-base
+              text-xl
               font-semibold
               tracking-[-0.02em]
               text-ink

@@ -290,6 +290,7 @@ export default async function MobileHomePage() {
             <MobileChecklistDrafts key={user.id} userId={user.id} vehicles={authorizedVehicles.map(({ id, placa }) => ({ id, placa }))} />
           )}
 
+          {acesso.codigos.includes('checklist') && authorizedProfiles.length > 0 && (
           <section
             className="
               overflow-hidden
@@ -361,7 +362,7 @@ export default async function MobileHomePage() {
                       text-ink-muted
                     "
                   >
-                    Selecione o veículo, confirme o KM e execute a inspeção.
+                    Selecione o veículo e execute a inspeção. Informe o KM quando aplicável.
                   </p>
 
                   {groups.length > 0 && (
@@ -410,8 +411,9 @@ export default async function MobileHomePage() {
             </div>
 
           </section>
+          )}
 
-
+          {acesso.codigos.includes('checklist') && (
           <section className="overflow-hidden rounded-[9px] border border-line bg-white">
             <div className="flex items-center justify-between border-b border-line px-4 py-3">
               <div>
@@ -460,7 +462,7 @@ export default async function MobileHomePage() {
               </div>
             )}
           </section>
-
+          )}
 
           <section
             className="

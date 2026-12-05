@@ -43,6 +43,7 @@ export function MobileChecklistReview({
             type="button"
             aria-label="Voltar para o checklist"
             onClick={onBack}
+            disabled={sending}
             className="grid min-h-action min-w-action place-items-center rounded-[8px] border border-line bg-white text-ink-secondary active:bg-surface-muted"
           >
             <ArrowLeft className="h-5 w-5" strokeWidth={1.75} />
@@ -146,7 +147,7 @@ export function MobileChecklistReview({
                 </div>
                 <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-state-ok-bg px-2.5 text-[11px] font-semibold text-state-ok">
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Revisada
+                  Incluída no resumo
                 </span>
               </li>
             ))}
@@ -169,7 +170,7 @@ export function MobileChecklistReview({
                   <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{item.observation}</p>
                   <p className="mt-2 flex items-center gap-1 text-[11px] font-medium text-ink-muted">
                     <Camera className="h-3.5 w-3.5" aria-hidden="true" />
-                    {item.evidenceRequired ? 'Evidência obrigatória confirmada' : 'Evidência'} · {item.photoCount} foto(s)
+                    {item.evidenceRequired ? 'Evidência obrigatória' : 'Evidência'} · {item.photoCount} foto(s)
                   </p>
                 </li>
               ))}
