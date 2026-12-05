@@ -15,7 +15,6 @@ import {
   History,
   Save,
   Search,
-  Settings2,
   ShieldCheck,
   Truck,
 } from 'lucide-react'

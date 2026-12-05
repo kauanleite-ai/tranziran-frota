@@ -211,7 +211,7 @@ export function NovaOSForm({
         const mapa =
           new Map<
             string,
-            typeof dados.defeitos
+            DadosNovaOS['defeitos']
           >()
 
         for (
