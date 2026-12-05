@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   ClipboardList,
+  CloudOff,
   Home,
   TriangleAlert,
   User,
@@ -12,6 +13,7 @@ import {
 
 import { cn } from '@/utils'
 import { useMobileNavigationCodes } from './MobileNavigationContext'
+import { visibleMobileNavigationHrefs } from '@/lib/navigation-redesign'
 
 const tabs = [
   {
@@ -28,6 +30,11 @@ const tabs = [
     label: 'Ocorrências',
     href: '/mobile/ocorrencias',
     icon: TriangleAlert,
+  },
+  {
+    label: 'Sincronização',
+    href: '/mobile/offline',
+    icon: CloudOff,
   },
   {
     label: 'Perfil',
@@ -47,15 +54,15 @@ export function MobileShell({
 }) {
   const pathname = usePathname()
   const allowedCodes = useMobileNavigationCodes()
-  const abasPermitidas = allowedCodes === null ? tabs : tabs.filter((tab) => {
-    if (tab.href === '/mobile/checklists') return allowedCodes.includes('checklist')
-    if (tab.href === '/mobile/ocorrencias') return allowedCodes.includes('frota')
-    return true
-  })
+  const visibleHrefs = visibleMobileNavigationHrefs(allowedCodes, rotaOrdens)
+  const visibleTabs = visibleHrefs.flatMap((href) => {
+    if (rotaOrdens && href === rotaOrdens) {
+      return [{ label: 'Ordens de serviço', href, icon: ClipboardList }]
+    }
 
-  const visibleTabs = rotaOrdens
-    ? [{ label: 'Ordens de serviço', href: rotaOrdens, icon: ClipboardList }, tabs[3]]
-    : abasPermitidas
+    const tab = tabs.find((item) => item.href === href)
+    return tab ? [tab] : []
+  })
 
   function estaAtivo(href: string) {
     if (href === '/mobile') {

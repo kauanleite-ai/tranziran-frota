@@ -16,7 +16,6 @@ import {
   Clock,
   FileText,
   LayoutDashboard,
-  ListChecks,
   LogOut,
   Search,
   Settings,
@@ -38,321 +37,25 @@ import {
 import {
   cn,
 } from '@/utils'
+import {
+  navigationItemIsActive,
+  type NavigationIconName,
+  visibleNavigationSections,
+} from '@/lib/navigation-redesign'
 
 
-type NavItem = {
-  href: string
-  label: string
-  icon: LucideIcon
-  modulos: string[]
+const NAVIGATION_ICONS: Record<NavigationIconName, LucideIcon> = {
+  alert: AlertTriangle,
+  checklist: ClipboardCheck,
+  clock: Clock,
+  dashboard: LayoutDashboard,
+  document: FileText,
+  search: Search,
+  settings: Settings,
+  truck: Truck,
+  users: Users,
+  wrench: Wrench,
 }
-
-
-type NavSection = {
-  label: string
-  items: NavItem[]
-}
-
-
-const SECTIONS:
-NavSection[] = [
-
-  {
-    label:
-      'Frota',
-
-    items: [
-
-      {
-        href:
-          '/dashboard',
-
-        label:
-          'Visão geral',
-
-        icon:
-          LayoutDashboard,
-
-        modulos: [
-          'dashboard',
-          'frota',
-        ],
-      },
-
-      {
-        href:
-          '/veiculos',
-
-        label:
-          'Veículos',
-
-        icon:
-          Truck,
-
-        modulos: [
-          'frota',
-        ],
-      },
-
-      {
-        href:
-          '/motoristas',
-
-        label:
-          'Motoristas',
-
-        icon:
-          Users,
-
-        modulos: [
-          'frota',
-        ],
-      },
-
-      {
-        href:
-          '/checklists',
-
-        label:
-          'Checklists',
-
-        icon:
-          ClipboardCheck,
-
-        modulos: [
-          'checklist',
-        ],
-      },
-
-
-      {
-        href:
-          '/ocorrencias',
-
-        label:
-          'Ocorrências',
-
-        icon:
-          AlertTriangle,
-
-        modulos: [
-          'frota',
-        ],
-      },
-
-      {
-        href:
-          '/documentos',
-
-        label:
-          'Documentos',
-
-        icon:
-          FileText,
-
-        modulos: [
-          'frota',
-        ],
-      },
-
-      {
-        href:
-          '/templates',
-
-        label:
-          'Templates',
-
-        icon:
-          ListChecks,
-
-        modulos: [
-          'checklist',
-        ],
-      },
-
-      {
-        href:
-          '/frota/os',
-
-        label:
-          'Ordens de Serviço',
-
-        icon:
-          ClipboardCheck,
-
-        modulos: [
-          'frota',
-        ],
-      },
-
-      {
-        href:
-          '/frota/rotina',
-
-        label:
-          'Rotina da Frota',
-
-        icon:
-          Clock,
-
-        modulos: [
-          'frota',
-        ],
-      },
-    ],
-  },
-
-
-  {
-    label:
-      'Operação',
-
-    items: [
-
-      {
-        href:
-          '/manutencao',
-
-        label:
-          'Manutenção',
-
-        icon:
-          Wrench,
-
-        modulos: [
-          'manutencao_cavalos',
-        ],
-      },
-
-      {
-        href: '/manutencao-leves/os',
-        label: 'Manutenção de Leves',
-        icon: Wrench,
-        modulos: ['manutencao_leves'],
-      },
-
-            {
-        href:
-          '/abastecimento/rotina',
-
-        label:
-          'Rotina de Abastecimento',
-
-        icon:
-          Clock,
-
-        modulos: [
-          'abastecimento',
-        ],
-      },
-      {
-        href: '/abastecimento/os',
-        label: 'OS de Abastecimento',
-        icon: Wrench,
-        modulos: ['abastecimento'],
-      },
-
-{
-        href:
-          '/rastreamento',
-
-        label:
-          'Rastreamento',
-
-        icon:
-          Search,
-
-        modulos: [
-          'rastreamento',
-        ],
-      },
-
-      {
-        href:
-          '/borracharia',
-
-        label:
-          'Pneus / Borracharia',
-
-        icon:
-          Wrench,
-
-        modulos: [
-          'borracharia',
-        ],
-      },
-
-      {
-        href:
-          '/lavagem',
-
-        label:
-          'Lavagem',
-
-        icon:
-          Truck,
-
-        modulos: [
-          'lavagem',
-        ],
-      },
-
-      {
-        href:
-          '/manutencao-carretas',
-
-        label:
-          'Carretas',
-
-        icon:
-          Truck,
-
-        modulos: [
-          'manutencao_carretas',
-        ],
-      },
-
-      {
-        href:
-          '/manutencao-carretas/rotina',
-
-        label:
-          'Rotina das Carretas',
-
-        icon:
-          Clock,
-
-        modulos: [
-          'manutencao_carretas',
-        ],
-      },
-    ],
-  },
-
-
-  {
-    label:
-      'Histórico',
-
-    items: [
-
-      {
-        href:
-          '/registro-vida',
-
-        label:
-          'Registro de Vida',
-
-        icon:
-          Clock,
-
-        modulos: [
-          'registro_vida',
-        ],
-      },
-    ],
-  },
-]
 
 
 interface SidebarProps {
@@ -403,73 +106,16 @@ export function Sidebar({
     useState(false)
 
 
-  const isAdmin =
-    userPerfil ===
-    'admin'
-
-
-  const moduleSet =
+  const secoesVisiveis =
     useMemo(
       () =>
-        new Set(
+        visibleNavigationSections(
+          userPerfil,
           allowedModules
         ),
       [
+        userPerfil,
         allowedModules,
-      ]
-    )
-
-
-  const secoesVisiveis =
-    useMemo(
-      () => {
-
-        return SECTIONS
-          .map(
-            (
-              secao
-            ) => ({
-
-              ...secao,
-
-              items:
-                secao.items.filter(
-                  (
-                    item
-                  ) => {
-
-                    if (
-                      isAdmin
-                    ) {
-                      return true
-                    }
-
-
-                    return item
-                      .modulos
-                      .some(
-                        (
-                          codigo
-                        ) =>
-                          moduleSet.has(
-                            codigo
-                          )
-                      )
-                  }
-                ),
-            })
-          )
-          .filter(
-            (
-              secao
-            ) =>
-              secao.items
-                .length > 0
-          )
-      },
-      [
-        isAdmin,
-        moduleSet,
       ]
     )
 
@@ -495,12 +141,9 @@ export function Sidebar({
     href: string
   ) {
 
-    return (
-      pathname ===
-        href ||
-      pathname.startsWith(
-        `${href}/`
-      )
+    return navigationItemIsActive(
+      pathname,
+      href
     )
   }
 
@@ -508,7 +151,7 @@ export function Sidebar({
   return (
     <aside
       className={cn(
-        'sticky left-0 top-0 z-40 flex h-screen shrink-0 flex-col',
+        'trz-sidebar sticky left-0 top-0 z-40 flex h-screen shrink-0 flex-col',
         'border-r border-white/10 bg-navy-900 text-white',
         'transition-[width] duration-200',
         collapsed
@@ -531,61 +174,40 @@ export function Sidebar({
         {
           collapsed
             ? (
-                <div
+                <button
+                  type="button"
+                  onClick={() =>
+                    setCollapsed(
+                      false
+                    )
+                  }
+                  aria-label="Expandir menu"
                   className="
-                    mx-auto
-                    flex flex-col
-                    items-center
-                    gap-1.5
+                    relative mx-auto
+                    grid h-touch w-touch
+                    place-items-center
+                    rounded-[7px]
+                    bg-white
                   "
                 >
 
-                  <div
+                  <Image
+                    src="/branding/logo-trz.png"
+                    alt=""
+                    width={30}
+                    height={30}
+                    priority
                     className="
-                      grid h-9 w-9
-                      place-items-center
-                      rounded-[6px]
-                      bg-white
+                      h-7 w-7
+                      object-contain
                     "
-                  >
+                  />
 
-                    <Image
-                      src="/branding/logo-trz.png"
-                      alt="Tranziran"
-                      width={30}
-                      height={30}
-                      priority
-                      className="
-                        h-7 w-7
-                        object-contain
-                      "
-                    />
+                  <ChevronRight
+                    className="absolute right-0.5 h-3 w-3 text-navy-700"
+                  />
 
-                  </div>
-
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCollapsed(
-                        false
-                      )
-                    }
-                    aria-label="Expandir menu"
-                    className="
-                      rounded-[5px]
-                      p-0.5
-                      text-white/45
-                      hover:bg-white/10
-                      hover:text-white
-                    "
-                  >
-                    <ChevronRight
-                      className="h-3.5 w-3.5"
-                    />
-                  </button>
-
-                </div>
+                </button>
               )
             : (
                 <div
@@ -633,7 +255,7 @@ export function Sidebar({
                     }
                     aria-label="Recolher menu"
                     className="
-                      grid h-8 w-8
+                      grid h-touch w-touch
                       shrink-0
                       place-items-center
                       rounded-[6px]
@@ -712,7 +334,7 @@ export function Sidebar({
                       ) => {
 
                         const Icon =
-                          item.icon
+                          NAVIGATION_ICONS[item.icon]
 
                         const isActive =
                           ativo(
@@ -734,7 +356,7 @@ export function Sidebar({
                                 : undefined
                             }
                             className={cn(
-                              'relative flex min-h-9 items-center gap-2.5 rounded-[6px] px-2.5',
+                              'relative flex min-h-touch items-center gap-2.5 rounded-[6px] px-2.5',
                               'text-[13px] font-medium transition-colors duration-100',
                               isActive
                                 ? 'bg-white/10 text-white'
@@ -796,94 +418,6 @@ export function Sidebar({
             )
           )
         }
-
-
-        {
-          (
-            <div className="mt-5">
-
-              {
-                !collapsed &&
-                (
-                  <p
-                    className="
-                      mb-1.5
-                      px-2
-                      text-[10px]
-                      font-semibold
-                      uppercase
-                      tracking-[0.12em]
-                      text-white/35
-                    "
-                  >
-                    Configurações
-                  </p>
-                )
-              }
-
-
-              <Link
-                href="/configuracoes"
-                title={
-                  collapsed
-                    ? 'Configurações'
-                    : undefined
-                }
-                className={cn(
-                  'relative flex min-h-9 items-center gap-2.5 rounded-[6px] px-2.5',
-                  'text-[13px] font-medium transition-colors duration-100',
-                  pathname.startsWith(
-                    '/configuracoes'
-                  )
-                    ? 'bg-white/10 text-white'
-                    : 'text-white/62 hover:bg-white/[0.06] hover:text-white',
-                  collapsed &&
-                    'justify-center px-0'
-                )}
-              >
-
-                {
-                  pathname.startsWith(
-                    '/configuracoes'
-                  ) &&
-                  (
-                    <span
-                      className="
-                        absolute
-                        left-0 top-2
-                        h-5 w-[2px]
-                        rounded-r-full
-                        bg-white
-                      "
-                    />
-                  )
-                }
-
-
-                <Settings
-                  className="
-                    h-4 w-4
-                    shrink-0
-                  "
-                  strokeWidth={1.7}
-                />
-
-
-                {
-                  !collapsed &&
-                  (
-                    <span>
-                      Configurações
-                    </span>
-                  )
-                }
-
-              </Link>
-
-            </div>
-          )
-        }
-
       </nav>
 
 
@@ -973,7 +507,7 @@ export function Sidebar({
             title="Sair"
             aria-label="Sair"
             className={cn(
-              'grid h-8 w-8 shrink-0 place-items-center rounded-[6px]',
+              'grid h-touch w-touch shrink-0 place-items-center rounded-[6px]',
               'text-white/40 transition-colors',
               'hover:bg-white/[0.06] hover:text-red-300',
               collapsed &&
@@ -1001,7 +535,7 @@ export function Sidebar({
               aria-label="Sair"
               className="
                 mx-auto mt-1
-                grid h-8 w-8
+                grid h-touch w-touch
                 place-items-center
                 rounded-[6px]
                 text-white/40

@@ -140,8 +140,9 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
 
   return (
     <div className="trz-erp-shell trz-r3-shell flex min-h-screen bg-surface-muted">
+      <a className="trz-skip-link" href="#conteudo-principal">Pular para o conteúdo</a>
       <Sidebar userName={perfil.nome || user.email} userPerfil={perfil.perfil} allowedModules={modulosPermitidos} />
-      <main className="trz-erp-main flex min-h-screen min-w-0 flex-1 flex-col bg-surface-muted">
+      <main id="conteudo-principal" tabIndex={-1} className="trz-erp-main flex min-h-screen min-w-0 flex-1 flex-col bg-surface-muted">
         {children}
       </main>
     </div>

@@ -1,10 +1,6 @@
 'use client'
 
 import {
-  Bell,
-} from 'lucide-react'
-
-import {
   usePathname,
 } from 'next/navigation'
 
@@ -108,19 +104,19 @@ export function Header({
   return (
     <header
       className={cn(
-        'flex min-h-16 shrink-0 items-center justify-between gap-5',
-        'border-b border-line bg-white px-6',
+        'flex min-h-[76px] shrink-0 items-center justify-between gap-5',
+        'border-b border-line bg-white px-5 md:px-7',
         className
       )}
     >
 
-      <div className="min-w-0 py-2.5">
+      <div className="min-w-0 py-3">
 
         <p
           className="
             truncate
-            text-[11px]
-            font-medium
+            text-xs
+            font-semibold
             text-ink-muted
           "
         >
@@ -139,8 +135,8 @@ export function Header({
           <h1
             className="
               truncate
-              text-xl
-              font-semibold
+              text-2xl
+              font-bold
               tracking-[-0.02em]
               text-ink
             "
@@ -170,39 +166,7 @@ export function Header({
       </div>
 
 
-      <div
-        className="
-          flex shrink-0
-          items-center gap-2
-        "
-      >
-
-        <button
-          type="button"
-          aria-label="Notificações"
-          title="Notificações"
-          className="
-            grid h-9 w-9
-            place-items-center
-            rounded-[6px]
-            border border-line
-            bg-white
-            text-ink-faint
-            transition-colors
-            hover:bg-surface-subtle
-            hover:text-ink-secondary
-          "
-        >
-          <Bell
-            className="h-4 w-4"
-            strokeWidth={1.75}
-          />
-        </button>
-
-
-        {action}
-
-      </div>
+      {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
 
     </header>
   )

@@ -13,6 +13,22 @@ export const ETAPAS_OS: Record<StatusOSDetalhe, string> = {
   cancelada: 'Cancelada',
 }
 
+const PROXIMA_ACAO_OS: Record<StatusOSDetalhe, string | null> = {
+  aberta: 'Iniciar tratamento',
+  triagem: 'Iniciar tratamento',
+  em_execucao: 'Registrar resolução',
+  aguardando_peca: 'Retomar tratamento',
+  aguardando_terceiro: 'Retomar tratamento',
+  aguardando_validacao: 'Validar resolução',
+  resolvida: 'Concluir OS',
+  concluida: null,
+  cancelada: null,
+}
+
+export function proximaAcaoOS(status: StatusOSDetalhe) {
+  return PROXIMA_ACAO_OS[status]
+}
+
 export function etapaOS(ordem: {status: string; resolvida_em?: string | null}) {
   return ordem.status === 'aguardando_validacao' && ordem.resolvida_em ? 'resolvida' : ordem.status
 }

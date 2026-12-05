@@ -48,7 +48,7 @@ export default async function MobileLayout({
       "
     >
 
-      <main
+      <div
         className="
           mx-auto
           min-h-[100dvh]
@@ -59,7 +59,7 @@ export default async function MobileLayout({
       >
         <OfflineStatusBar compact />
         <MobileNavigationProvider allowedCodes={codigos}>{children}</MobileNavigationProvider>
-      </main>
+      </div>
 
     </div>
   )

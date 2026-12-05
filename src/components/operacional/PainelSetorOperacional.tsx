@@ -504,6 +504,24 @@ export function PainelSetorOperacional({
   return (
     <div className="space-y-4">
 
+      <section
+        className="trz-workflow-band"
+        aria-label="Contexto operacional do setor"
+      >
+        <div>
+          <span className="trz-workflow-label">Etapa atual</span>
+          <strong className="trz-workflow-value">Triagem e execução</strong>
+        </div>
+        <div>
+          <span className="trz-workflow-label">Responsável</span>
+          <strong className="trz-workflow-value">Equipe do setor</strong>
+        </div>
+        <div>
+          <span className="trz-workflow-label">Próxima ação</span>
+          <strong className="trz-workflow-value">Tratar a OS mais crítica</strong>
+        </div>
+      </section>
+
       <MetricStrip
         columns={6}
         metrics={[

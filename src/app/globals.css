@@ -11,41 +11,41 @@
   color-scheme: light;
 
   /* Marca */
-  --brand-blue: 18 62 138;
-  --brand-blue-hover: 13 43 102;
-  --brand-blue-soft: 232 240 255;
+  --brand-blue: 22 75 154;
+  --brand-blue-hover: 18 63 130;
+  --brand-blue-soft: 232 241 255;
   --brand-red: 227 6 19;
   --brand-navy: 16 35 61;
 
   /* Estrutura */
-  --app-bg: 243 245 248;
-  --page-bg: 243 245 248;
+  --app-bg: 241 244 248;
+  --page-bg: 241 244 248;
   --sidebar-bg: 16 35 61;
   --topbar-bg: 255 255 255;
 
   /* Superficies */
-  --surface-950: 243 245 248;
-  --surface-900: 247 249 252;
-  --surface-850: 250 251 253;
+  --surface-950: 241 244 248;
+  --surface-900: 245 248 252;
+  --surface-850: 248 250 253;
   --surface-800: 255 255 255;
-  --surface-700: 239 243 248;
-  --surface-600: 215 222 232;
-  --surface-500: 188 199 214;
+  --surface-700: 238 243 249;
+  --surface-600: 219 227 237;
+  --surface-500: 181 195 211;
 
   /* Tabela */
   --table-bg: 255 255 255;
-  --table-head: 231 236 243;
+  --table-head: 243 246 250;
   --table-row: 255 255 255;
-  --table-row-alt: 247 249 252;
-  --table-row-hover: 232 240 255;
-  --table-row-selected: 219 232 255;
-  --table-border: 213 221 232;
+  --table-row-alt: 248 250 253;
+  --table-row-hover: 232 241 255;
+  --table-row-selected: 218 232 252;
+  --table-border: 219 227 237;
 
   /* Texto */
-  --text-primary: 31 41 55;
-  --text-secondary: 86 98 116;
-  --text-muted: 126 140 160;
-  --text-soft: 100 116 139;
+  --text-primary: 23 38 56;
+  --text-secondary: 83 101 121;
+  --text-muted: 105 122 141;
+  --text-soft: 83 101 121;
   --text-inverse: 255 255 255;
 
   /* Status */
@@ -775,12 +775,12 @@ button.trz-metric-cell:hover {
 @theme {
 
   /* Estrutura */
-  --color-navy-50: #F1F4F9;
-  --color-navy-100: #DDE4EF;
-  --color-navy-600: #1E3A6E;
-  --color-navy-700: #16305F;
-  --color-navy-800: #0F2249;
-  --color-navy-900: #0B1B3A;
+  --color-navy-50: #E8F1FF;
+  --color-navy-100: #CFE0F7;
+  --color-navy-600: #245AA3;
+  --color-navy-700: #164B9A;
+  --color-navy-800: #123F82;
+  --color-navy-900: #10233D;
 
   /* Marca */
   --color-brand-red: #D62839;
@@ -788,19 +788,19 @@ button.trz-metric-cell:hover {
 
   /* Superficies */
   --color-surface: #FFFFFF;
-  --color-surface-muted: #F7F8FA;
-  --color-surface-subtle: #F9FAFB;
+  --color-surface-muted: #F1F4F8;
+  --color-surface-subtle: #F5F8FC;
 
   /* Bordas */
-  --color-line: #E5E7EB;
-  --color-line-strong: #D1D5DB;
-  --color-line-soft: #F3F4F6;
+  --color-line: #DBE3ED;
+  --color-line-strong: #B5C3D3;
+  --color-line-soft: #EEF3F8;
 
   /* Texto */
-  --color-ink: #111827;
-  --color-ink-secondary: #374151;
-  --color-ink-muted: #6B7280;
-  --color-ink-faint: #9CA3AF;
+  --color-ink: #172638;
+  --color-ink-secondary: #35485E;
+  --color-ink-muted: #536579;
+  --color-ink-faint: #697A8D;
 
   /* Estados */
   --color-state-ok: #0F7B4F;
@@ -815,8 +815,8 @@ button.trz-metric-cell:hover {
   --color-state-idle: #6B7280;
   --color-state-idle-bg: #F3F4F6;
 
-  --color-state-info: #16305F;
-  --color-state-info-bg: #EFF4FB;
+  --color-state-info: #164B9A;
+  --color-state-info-bg: #E8F1FF;
 
   /* Tipografia */
   --font-sans:
@@ -834,7 +834,7 @@ button.trz-metric-cell:hover {
   --spacing-sidebar: 15.5rem;
   --spacing-topbar: 3.5rem;
   --spacing-row: 2.75rem;
-  --spacing-touch: 3rem;
+  --spacing-touch: 2.75rem;
   --spacing-action: 3.5rem;
   --spacing-tabbar: 3.75rem;
 
@@ -855,8 +855,91 @@ button.trz-metric-cell:hover {
 
 /* Foco consistente */
 *:focus-visible {
-  outline: 2px solid #16305F;
+  outline: 3px solid #164B9A;
   outline-offset: 2px;
+}
+
+.trz-sidebar *:focus-visible {
+  outline-color: #FFFFFF;
+}
+
+.trz-skip-link {
+  position: fixed;
+  left: 16px;
+  top: 12px;
+  z-index: 100;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: #FFFFFF;
+  color: #164B9A;
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgb(16 35 61 / 0.18);
+  transform: translateY(-80px);
+}
+
+.trz-skip-link:focus {
+  transform: translateY(0);
+}
+
+.trz-workflow-band {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  overflow: hidden;
+  border: 1px solid #CFE0F7;
+  border-radius: 10px;
+  background: #FFFFFF;
+}
+
+.trz-workflow-band > div {
+  min-width: 0;
+  padding: 12px 14px;
+  border-right: 1px solid #DBE3ED;
+}
+
+.trz-workflow-band > div:last-child {
+  border-right: 0;
+}
+
+.trz-workflow-label {
+  display: block;
+  color: #697A8D;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.trz-workflow-value {
+  display: block;
+  margin-top: 3px;
+  color: #172638;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.trz-mobile-card {
+  border: 1px solid #DBE3ED;
+  border-radius: 10px;
+  background: #FFFFFF;
+  box-shadow: 0 1px 2px rgb(16 35 61 / 0.04);
+}
+
+@media (max-width: 639px) {
+  .trz-workflow-band {
+    grid-template-columns: 1fr;
+  }
+
+  .trz-workflow-band > div {
+    border-right: 0;
+    border-bottom: 1px solid #DBE3ED;
+  }
+
+  .trz-workflow-band > div:last-child {
+    border-bottom: 0;
+  }
 }
 
 
@@ -866,7 +949,7 @@ button.trz-metric-cell:hover {
   html {
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
-    background: #0B1B3A;
+    background: #10233D;
   }
 
   body {

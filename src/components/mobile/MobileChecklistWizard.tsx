@@ -2,6 +2,10 @@
 
 import { semFotosDaTentativa } from '@/lib/checklist-finalization-result'
 import {
+  buildChecklistReview,
+  formatChecklistOdometer,
+} from '@/lib/checklist-review'
+import {
   useEffect,
   useMemo,
   useState,
@@ -40,6 +44,10 @@ import {
 import {
   MobileChecklistProfileIntro,
 } from './MobileChecklistProfileIntro'
+
+import {
+  MobileChecklistReview,
+} from './MobileChecklistReview'
 
 import type {
   RespostaEmEdicao,
@@ -250,6 +258,13 @@ export function MobileChecklistWizard({
   const [
     finalizando,
     setFinalizando,
+  ] =
+    useState(false)
+
+
+  const [
+    revisando,
+    setRevisando,
   ] =
     useState(false)
 
@@ -690,6 +705,42 @@ const [
         resposta.resposta ===
         'ok'
     ).length
+
+
+  const resumoRevisao =
+    useMemo(
+      () =>
+        buildChecklistReview(
+          categorias,
+          respostas,
+          Object.values(
+            fotosBase
+          ).reduce(
+            (
+              total,
+              fotos
+            ) =>
+              total +
+              fotos.length,
+            0
+          ) +
+          avariasVisuais.avarias.reduce(
+            (
+              total,
+              avaria
+            ) =>
+              total +
+              avaria.fotos.length,
+            0
+          )
+        ),
+      [
+        categorias,
+        respostas,
+        fotosBase,
+        avariasVisuais,
+      ]
+    )
 
 
   const progresso =
@@ -1190,7 +1241,7 @@ if (!categoriaAtual) {
   }
 
 
-  async function finalizar() {
+  function requisitosDeEnvioAtendidos() {
     if (
       tipo === 'inicial'
     ) {
@@ -1226,7 +1277,7 @@ if (!categoriaAtual) {
           false
         )
 
-        return
+        return false
       }
 
 
@@ -1243,7 +1294,7 @@ if (!categoriaAtual) {
           false
         )
 
-        return
+        return false
       }
     }
 
@@ -1258,6 +1309,51 @@ if (!categoriaAtual) {
         `Ainda existem ${todasPendencias.length} pendência(s). Revise antes de enviar.`
       )
 
+      return false
+    }
+
+
+    if (usaMapaAvarias) {
+      try {
+        prepararAvariasPayload(
+          avariasVisuais
+        )
+      }
+      catch (erro) {
+        toastError(
+          erro instanceof Error
+            ? erro.message
+            : 'Revise o mapa visual de avarias.'
+        )
+
+        return false
+      }
+    }
+
+
+    return true
+  }
+
+
+  function abrirRevisao() {
+    if (!requisitosDeEnvioAtendidos()) {
+      return
+    }
+
+
+    setRevisando(true)
+
+
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth',
+    })
+  }
+
+
+  async function finalizar() {
+    if (!requisitosDeEnvioAtendidos()) {
+      setRevisando(false)
       return
     }
 
@@ -1486,6 +1582,7 @@ respostas:
 
       if (!finalizacao.ok) {
         if (finalizacao.rolledBack) {
+          setRevisando(false)
           setRespostas((atuais) => new Map(
             Array.from(atuais, ([id, resposta]) => [id, semFotosDaTentativa(resposta)]),
           ))
@@ -1558,6 +1655,28 @@ respostas:
         false
       )
     }
+  }
+
+
+  if (revisando) {
+    return (
+      <MobileChecklistReview
+        review={resumoRevisao}
+        vehiclePlate={veiculoResumo.placa}
+        profileName={perfilNome}
+        contextName={contextoNome}
+        odometerLabel={
+          formatChecklistOdometer(
+            km,
+            kmOrigem
+          )
+        }
+        generalNotes={observacoesGerais}
+        sending={finalizando}
+        onBack={() => setRevisando(false)}
+        onConfirm={finalizar}
+      />
+    )
   }
 
 
@@ -2496,7 +2615,7 @@ respostas:
                 <button
                   type="button"
                   onClick={
-                    finalizar
+                    abrirRevisao
                   }
                   disabled={
                     finalizando ||
@@ -2547,7 +2666,7 @@ respostas:
                       : todasPendencias
                           .length > 0
                         ? `${todasPendencias.length} pendência(s)`
-                        : 'Finalizar e enviar'
+                        : 'Revisar antes de enviar'
                   }
 
                 </button>
