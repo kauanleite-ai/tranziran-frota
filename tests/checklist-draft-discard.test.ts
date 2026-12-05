@@ -52,7 +52,7 @@ describe('descarte protegido do rascunho online', () => {
     expect(await repo.get('u', '1')).toEqual(protectedDraft)
   })
   it('protege rascunho sem identificação de veículo', async () => {
-    const { repo, draft } = await setup()
+    const { draft } = await setup()
     expect(isEditingDraft({ ...draft, payload: { phase: 'editing' } })).toBe(false)
   })
 })
