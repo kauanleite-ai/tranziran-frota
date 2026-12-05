@@ -2,6 +2,7 @@
 
 import {
   useMemo,
+  useRef,
   useState,
 } from 'react'
 
@@ -30,6 +31,12 @@ import {
   MobileChecklistWizard,
 } from './MobileChecklistWizard'
 import { MobileDriverPicker } from './MobileDriverPicker'
+import { createLocalChecklistDraftRepository } from '@/lib/checklist-drafts/local-storage'
+import { assertMobileDraftResume, decodeMobileDraftSnapshot, type MobileDraftHeader } from '@/lib/checklist-drafts/mobile-snapshot'
+import { assertNoProtectedDraft, initialMobileDraft } from '@/lib/checklist-drafts/mobile-session'
+import { obterDonoDaTentativa } from '@/lib/enviar-checklist-online'
+import { readChecklistAttempt } from '@/lib/checklist-submission-attempt'
+import type { ChecklistDraft } from '@/lib/checklist-drafts/repository'
 
 import {
   TIPO_VEICULO_LABEL,
@@ -88,6 +95,7 @@ type Motorista = {
 
 
 type Item = {
+  documento_central?: import('@/types/checklist-documentos').DocumentoChecklistCentral | null
 
   id:
     string
@@ -193,6 +201,7 @@ type ConfiguracaoChecklist = {
  * do veiculo. Ele nao tenta deduzir template pelo tipo.
  */
 type WizardData = {
+  draft: ChecklistDraft
 
   veiculoId:
     string
@@ -266,6 +275,9 @@ type WizardData = {
 
 
 interface Props {
+  userId: string
+  authorizedProfileCode: string
+  resumeId?: string
 
   veiculos:
     Veiculo[]
@@ -282,6 +294,7 @@ export function MobileChecklistClient({
   veiculos,
   motoristas,
   veiculoPreSelecionado,
+  userId, authorizedProfileCode, resumeId,
 }: Props) {
 
   const {
@@ -382,6 +395,8 @@ export function MobileChecklistClient({
       null
     )
 
+
+  const starting = useRef(false)
 
   const veiculoSelecionado =
     veiculos.find(
@@ -691,7 +706,48 @@ export function MobileChecklistClient({
   }
 
 
+  async function retomar() {
+    if (!resumeId || starting.current) return
+    starting.current = true
+    setCarregando(true)
+    try {
+      if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
+      const repository = createLocalChecklistDraftRepository(window.localStorage)
+      await assertNoProtectedDraft(repository, userId)
+      if (readChecklistAttempt(window.sessionStorage, userId)) throw new Error('Confirme o envio anterior antes de retomar.')
+      const draft = await repository.get(userId, resumeId)
+      if (!draft) throw new Error('Rascunho não encontrado neste dispositivo.')
+      const snapshot = decodeMobileDraftSnapshot(draft.payload)
+      const vehicle = veiculos.find(item => item.id === snapshot.vehicleId)
+      const driver = motoristas.find(item => item.id === snapshot.driverId)
+      if (!vehicle || snapshot.profileCode !== authorizedProfileCode) throw new Error('Veículo ou perfil fora do acesso atual.')
+      const result = await dadosParaIniciarChecklist(snapshot.vehicleId, snapshot.nature, snapshot.contextId)
+      const categorias = result.categorias as Categoria[]
+      const pendenciasAtivas = (result.pendencias_ativas ?? []) as PendenciaAtivaChecklist[]
+      assertMobileDraftResume(draft, {
+        userId, allowedVehicleIds: veiculos.map(item => item.id), allowedDriverIds: motoristas.map(item => item.id),
+        profileId: result.perfil.id, profileCode: result.perfil.codigo, templateVersionId: result.template_version_id,
+        contextId: result.contexto.contexto_id, nature: result.natureza as NaturezaChecklist,
+        categoryCount: categorias.length, editableItemIds: categorias.flatMap(category => category.checklist_items.filter(item => !item.documento_central).map(item => item.id)),
+        validationKeys: pendenciasAtivas.map(item => [item.ordem_id, item.item_id, item.defeito_id, JSON.stringify(item.contexto_chave ?? {})].join('|')),
+      })
+      if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
+      const current = await repository.get(userId, draft.id)
+      if (!current || current.revision !== draft.revision) throw new Error('Rascunho alterado. Tente novamente.')
+      setWizard({ draft, veiculoId: snapshot.vehicleId, motoristaId: snapshot.driverId, tipo: snapshot.nature,
+        checklistPerfilId: result.perfil.id, perfilCodigo: result.perfil.codigo, perfilNome: result.perfil.nome,
+        layoutMobile: result.perfil.layout_mobile, contextoId: result.contexto.contexto_id, contextoNome: result.contexto.contexto_nome,
+        km: snapshot.km, kmOrigem: snapshot.kmOrigin, kmLeituraId: snapshot.kmReadingId, kmJustificativa: snapshot.kmReason,
+        templateVersionId: result.template_version_id, categorias, pendenciasAtivas,
+        veiculoResumo: { placa: vehicle.placa, codigo_frota: vehicle.codigo_frota, tipo: vehicle.tipo },
+        motoristaResumo: driver ? { nome: driver.nome, matricula: driver.matricula } : null, dataHoraInicio: snapshot.startedAt })
+    } catch (error) {
+      toastError(error instanceof Error ? error.message : 'Não foi possível retomar. Rascunho preservado.')
+    } finally { starting.current = false; setCarregando(false) }
+  }
+
   async function iniciar() {
+    if (starting.current) return
 
     if (
       !veiculoId ||
@@ -735,12 +791,14 @@ export function MobileChecklistClient({
     }
 
 
-    setCarregando(
-      true
-    )
-
+    starting.current = true
+    setCarregando(true)
 
     try {
+      if (await obterDonoDaTentativa() !== userId) throw new Error('Sessão alterada. Entre novamente.')
+      const repository = createLocalChecklistDraftRepository(window.localStorage)
+      await assertNoProtectedDraft(repository, userId)
+      if (readChecklistAttempt(window.sessionStorage, userId)) throw new Error('Confirme o envio anterior antes de iniciar.')
 
       /*
        * Segunda leitura:
@@ -780,8 +838,18 @@ export function MobileChecklistClient({
         resultado.veiculo
 
 
+      if (resultado.perfil.codigo !== authorizedProfileCode || await obterDonoDaTentativa() !== userId) throw new Error('Sessão ou perfil alterado.')
+      const categorias = resultado.categorias as Categoria[]
+      if (!categorias.length) throw new Error('Checklist sem categorias disponíveis.')
+      const startedAt = new Date().toISOString()
+      const header: MobileDraftHeader = { vehicleId: veiculoId, driverId: motoristaId, profileId: resultado.perfil.id,
+        profileCode: resultado.perfil.codigo, contextId: resultado.contexto.contexto_id, templateVersionId: resultado.template_version_id,
+        nature: resultado.natureza as NaturezaChecklist, km: Number(km), kmOrigin: kmOrigem, kmReadingId: kmLeituraId,
+        kmReason: kmOrigem === 'manual' ? kmJustificativa.trim() : '', startedAt }
+      const draft = await repository.save({ userId, id: crypto.randomUUID(), payload: initialMobileDraft(header,
+        categorias.flatMap(category => category.checklist_items.filter(item => !item.documento_central).map(item => item.id))) }, null)
       setWizard({
-
+        draft,
         veiculoId,
 
         motoristaId,
@@ -868,9 +936,7 @@ export function MobileChecklistClient({
               }
             : null,
 
-        dataHoraInicio:
-          new Date()
-            .toISOString(),
+        dataHoraInicio: startedAt,
       })
     }
     catch (
@@ -885,9 +951,8 @@ export function MobileChecklistClient({
     }
     finally {
 
-      setCarregando(
-        false
-      )
+      starting.current = false
+      setCarregando(false)
     }
   }
 
@@ -896,6 +961,7 @@ export function MobileChecklistClient({
 
     return (
       <MobileChecklistWizard
+        key={wizard.draft.id}
         {...wizard}
         onVoltar={() =>
           setWizard(
@@ -906,6 +972,13 @@ export function MobileChecklistClient({
     )
   }
 
+
+  if (resumeId) return (
+    <section className="space-y-3 p-4">
+      <p className="text-sm text-ink-muted">O acesso e a configuração do checklist serão conferidos antes de recuperar o preenchimento.</p>
+      <button type="button" disabled={carregando} className="min-h-11 rounded-md bg-navy-800 px-4 text-white" onClick={() => void retomar()}>{carregando ? 'Verificando…' : 'Retomar preenchimento'}</button>
+    </section>
+  )
 
   return (
     <div

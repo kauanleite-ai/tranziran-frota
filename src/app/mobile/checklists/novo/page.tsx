@@ -20,7 +20,7 @@ import { podeGerenciarUsuariosMobile } from '@/lib/actions/gestao-usuarios'
 import { MobileAccountMenu } from '@/components/mobile/MobileAccountMenu'
 
 interface Props {
-  searchParams: Promise<{ veiculo?: string; perfil?: string; grupo?: string }>
+  searchParams: Promise<{ veiculo?: string; perfil?: string; grupo?: string; rascunho?: string }>
 }
 
 function ProfileIcon({ code }: { code: string }) {
@@ -32,7 +32,7 @@ function ProfileIcon({ code }: { code: string }) {
 }
 
 export default async function MobileNovoChecklistPage({ searchParams }: Props) {
-  const { veiculo, perfil, grupo } = await searchParams
+  const { veiculo, perfil, grupo, rascunho } = await searchParams
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
@@ -172,6 +172,9 @@ export default async function MobileNovoChecklistPage({ searchParams }: Props) {
         veiculos={veiculos as never}
         motoristas={motoristas as never}
         veiculoPreSelecionado={veiculo}
+        userId={user.id}
+        resumeId={rascunho}
+        authorizedProfileCode={fluxo.selected.perfil_codigo}
       />
     </div>
   )

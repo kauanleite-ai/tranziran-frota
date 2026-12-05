@@ -1,13 +1,21 @@
 'use client'
 
 import { semFotosDaTentativa } from '@/lib/checklist-finalization-result'
+import { createLocalChecklistDraftRepository } from '@/lib/checklist-drafts/local-storage'
+import { createMobileDraftSession } from '@/lib/checklist-drafts/mobile-session'
+import { submitProtectedMobileDraft } from '@/lib/checklist-drafts/mobile-reconcile'
+import { decodeMobileDraftSnapshot, encodeMobileDraftSnapshot, restoreMobileWizardState } from '@/lib/checklist-drafts/mobile-snapshot'
+import type { ChecklistDraft } from '@/lib/checklist-drafts/repository'
+import { obterDonoDaTentativa } from '@/lib/enviar-checklist-online'
 import {
   buildChecklistReview,
   formatChecklistOdometer,
 } from '@/lib/checklist-review'
 import {
+  useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react'
 
@@ -31,7 +39,6 @@ import {
   type PendenciaAtivaChecklist,
   type RespostaItemInput,
 } from '@/lib/actions/checklists'
-import { enviarChecklistOnline } from '@/lib/enviar-checklist-online'
 
 import {
   useToast,
@@ -71,7 +78,6 @@ import {
 } from '@/components/checklists/ChecklistAvariasVisual'
 
 import {
-  criarEstadoAvarias,
   perfilPossuiMapaAvarias,
   prepararAvariasPayload,
   type AvariasVisuaisPayload,
@@ -136,6 +142,7 @@ type NaturezaChecklist =
 
 
 interface Props {
+  draft: ChecklistDraft
 
   veiculoId:
     string
@@ -212,6 +219,7 @@ interface Props {
 
 
 export function MobileChecklistWizard({
+  draft,
 
   veiculoId,
   motoristaId,
@@ -248,11 +256,17 @@ export function MobileChecklistWizard({
     useToast()
 
 
+  const [restored] = useState(() => restoreMobileWizardState(decodeMobileDraftSnapshot(draft.payload)))
+  const [draftSession] = useState(() => createMobileDraftSession(() => createLocalChecklistDraftRepository(window.localStorage), draft))
+  const [draftError, setDraftError] = useState('')
+  const [envioPendente, setEnvioPendente] = useState(false)
+  const sendingRef = useRef(false)
+
   const [
     categoriaAtualIndex,
     setCategoriaAtualIndex,
   ] =
-    useState(0)
+    useState(restored.categoryIndex)
 
 
   const [
@@ -266,23 +280,21 @@ export function MobileChecklistWizard({
     revisando,
     setRevisando,
   ] =
-    useState(false)
+    useState(restored.reviewing)
 
 
   const [
     observacoesGerais,
     setObservacoesGerais,
   ] =
-    useState('')
+    useState(restored.observations)
 
 
   const [
     avariasVisuais,
     setAvariasVisuais,
   ] =
-    useState(
-      criarEstadoAvarias
-    )
+    useState(() => restored.damage)
 
 
   const usaMapaAvarias =
@@ -304,8 +316,7 @@ export function MobileChecklistWizard({
     useState<
       Set<string>
     >(
-      () =>
-        new Set()
+      () => new Set(restored.selectedValidations)
     )
 
 
@@ -375,8 +386,7 @@ const [
     sessaoId,
   ] =
     useState(
-      () =>
-        crypto.randomUUID()
+      () => draft.id
     )
 
   // ==========================================================
@@ -405,7 +415,7 @@ const [
         FotoUploadResult[]
       >
     >(
-      {}
+      restored.basePhotos
     )
 
 
@@ -423,7 +433,7 @@ const [
     setEtapaFotosBaseConcluida,
   ] =
     useState(
-      tipo !== 'inicial'
+      restored.basePhotosCompleted
     )
 
 
@@ -573,54 +583,50 @@ const [
       >
     >(
       () => {
-
-        const inicial =
-          new Map<
-            string,
-            RespostaEmEdicao
-          >()
-
-
-        categorias.forEach(
-          (
-            categoria
-          ) => {
-
-            categoria
-              .checklist_items
-              .forEach(
-                (
-                  item
-                ) => {
-
-                  if (
-                    item.documento_central
-                  ) {
-                    return
-                  }
-                  inicial.set(
-                    item.id,
-                    {
-                      resposta:
-                        null,
-
-                      observacao:
-                        '',
-
-                      fotos:
-                        [],
-                    }
-                  )
-                }
-              )
-          }
-        )
-
-
-        return inicial
+        return new Map(restored.answers)
       }
     )
 
+
+  const captureDraft = useCallback(() => encodeMobileDraftSnapshot({ vehicleId: veiculoId, driverId: motoristaId,
+    profileId: checklistPerfilId, profileCode: perfilCodigo, contextId: contextoId, templateVersionId, nature: tipo,
+    km, kmOrigin: kmOrigem, kmReadingId: kmLeituraId, kmReason: kmJustificativa, startedAt: dataHoraInicio }, {
+    categoryIndex: categoriaAtualIndex, reviewing: revisando, basePhotosCompleted: etapaFotosBaseConcluida,
+    observations: observacoesGerais, answers: respostas, selectedValidations: validacoesSelecionadas, basePhotos: fotosBase, damage: avariasVisuais,
+  }), [veiculoId, motoristaId, checklistPerfilId, perfilCodigo, contextoId, templateVersionId, tipo, km, kmOrigem, kmLeituraId, kmJustificativa, dataHoraInicio,
+    categoriaAtualIndex, revisando, etapaFotosBaseConcluida, observacoesGerais, respostas, validacoesSelecionadas, fotosBase, avariasVisuais])
+
+  const persistirRascunho = useCallback(async () => {
+    await draftSession.saveEditing(captureDraft())
+  }, [draftSession, captureDraft])
+
+  const salvarRascunho = useCallback(async () => {
+    try {
+      await persistirRascunho()
+      setDraftError('')
+      return true
+    } catch (error) {
+      setDraftError(error instanceof Error ? error.message : 'Armazenamento indisponível.')
+      return false
+    }
+  }, [persistirRascunho])
+
+  useEffect(() => {
+    if (envioPendente || finalizando) return
+    let ativo = true
+    // Persistência externa: o feedback é atualizado após a resposta.
+    void persistirRascunho().then(
+      () => { if (ativo) setDraftError('') },
+      (error: unknown) => {
+        if (ativo) setDraftError(error instanceof Error ? error.message : 'Armazenamento indisponível.')
+      },
+    )
+    return () => { ativo = false }
+  }, [persistirRascunho, envioPendente, finalizando])
+
+  async function voltarComRascunho() {
+    if (!sendingRef.current && await salvarRascunho()) onVoltar()
+  }
 
   const pastaStorage =
     `${veiculoId}/${tipo}-mobile-${sessaoId}`
@@ -813,61 +819,7 @@ const [
   function marcarCategoriaComoOk() {
 
 
-  // ==========================================================
-  // CHECKLIST INICIAL COMECA PELAS 10 FOTOS-BASE
-  // ==========================================================
-
-  if (
-    tipo === 'inicial' &&
-    !etapaFotosBaseConcluida
-  ) {
-
-    return (
-
-      <MobileChecklistBasePhotos
-        veiculoId={
-          veiculoId
-        }
-
-        placa={
-          veiculoResumo
-            .placa
-        }
-
-        sessaoId={
-          sessaoId
-        }
-
-        slots={
-          fotosBaseSlots
-        }
-
-        fotos={
-          fotosBase
-        }
-
-        carregando={
-          carregandoFotosBase
-        }
-
-        onChange={
-          alterarFotoBase
-        }
-
-        onVoltar={
-          onVoltar
-        }
-
-        onContinuar={() =>
-          setEtapaFotosBaseConcluida(
-            true
-          )
-        }
-      />
-    )
-  }
-
-if (!categoriaAtual) {
+    if (!categoriaAtual) {
       return
     }
 
@@ -895,7 +847,7 @@ if (!categoriaAtual) {
               ) {
                 return
               }
-              const atual =
+              const atual: RespostaEmEdicao =
                 novo.get(
                   item.id
                 ) ??
@@ -915,7 +867,8 @@ if (!categoriaAtual) {
                 !item
                   .foto_politica
                   ?.exige_na_natureza &&
-                !item.item_critico
+                !item.item_critico && atual.resposta === null &&
+                !atual.fotos.length && !atual.observacao && !atual.defeito_ids?.length && !atual.pneus?.length && !atual.detalhamento_incompleto
               ) {
 
                 novo.set(
@@ -1214,7 +1167,7 @@ if (!categoriaAtual) {
       0
     ) {
 
-      onVoltar()
+      void voltarComRascunho()
 
       return
     }
@@ -1352,6 +1305,7 @@ if (!categoriaAtual) {
 
 
   async function finalizar() {
+    if (sendingRef.current || envioPendente) return
     if (!requisitosDeEnvioAtendidos()) {
       setRevisando(false)
       return
@@ -1383,12 +1337,11 @@ if (!categoriaAtual) {
       }
     }
 
-    setFinalizando(
-      true
-    )
-
+    sendingRef.current = true
+    setFinalizando(true)
 
     try {
+      if (await obterDonoDaTentativa() !== draft.userId) throw new Error('Sessão alterada. Entre novamente.')
 
       const respostasPayload:
         RespostaItemInput[] =
@@ -1456,8 +1409,7 @@ if (!categoriaAtual) {
         )
 
 
-      const finalizacao =
-        await enviarChecklistOnline({
+      const pending = await draftSession.begin(captureDraft(), {
           checklist_id: sessaoId,
 
           veiculo_id:
@@ -1578,10 +1530,12 @@ respostas:
               ),
 
           })
-
+      setEnvioPendente(true)
+      const finalizacao = await submitProtectedMobileDraft(pending)
 
       if (!finalizacao.ok) {
         if (finalizacao.rolledBack) {
+          await draftSession.rolledBack()
           setRevisando(false)
           setRespostas((atuais) => new Map(
             Array.from(atuais, ([id, resposta]) => [id, semFotosDaTentativa(resposta)]),
@@ -1592,6 +1546,7 @@ respostas:
             avarias: estado.avarias.map(semFotosDaTentativa),
           }))
           if (tipo === 'inicial') setEtapaFotosBaseConcluida(false)
+          setEnvioPendente(false)
         }
         toastError(finalizacao.error)
         setFinalizando(false)
@@ -1599,8 +1554,9 @@ respostas:
       }
 
 
-      const resultado =
-        finalizacao.data
+      try { await draftSession.confirmed() }
+      catch { toastError('Checklist confirmado. O registro local protegido pode ser verificado novamente sem duplicar o envio.') }
+      const resultado = finalizacao.data
 
 
       const validacoesComErro =
@@ -1651,12 +1607,79 @@ respostas:
       )
 
 
-      setFinalizando(
-        false
-      )
-    }
+      setFinalizando(false)
+    } finally { sendingRef.current = false }
   }
 
+
+  if (envioPendente && !finalizando) return (
+    <section className="space-y-3 p-4">
+      <h2 className="font-semibold text-ink">Envio protegido</h2>
+      <p className="text-sm text-ink-muted">A confirmação ainda precisa ser verificada. O preenchimento e a identidade do envio foram preservados neste dispositivo.</p>
+      <button type="button" className="min-h-11 rounded-md bg-navy-800 px-4 text-white" onClick={() => router.push('/mobile/checklists')}>Verificar envio nos rascunhos</button>
+    </section>
+  )
+  if (draftError && !finalizando) return (
+    <section className="space-y-3 p-4" role="alert">
+      <h2 className="font-semibold text-state-danger">Não foi possível salvar o rascunho</h2>
+      <p className="text-sm text-ink">{draftError} Mantenha esta tela aberta e tente novamente.</p>
+      <button type="button" className="min-h-11 rounded-md bg-navy-800 px-4 text-white" onClick={() => void salvarRascunho()}>Tentar salvar novamente</button>
+    </section>
+  )
+
+  // ==========================================================
+  // CHECKLIST INICIAL COMECA PELAS 10 FOTOS-BASE
+  // ==========================================================
+
+  if (
+    tipo === 'inicial' &&
+    !etapaFotosBaseConcluida
+  ) {
+
+    return (
+
+      <MobileChecklistBasePhotos
+        veiculoId={
+          veiculoId
+        }
+
+        placa={
+          veiculoResumo
+            .placa
+        }
+
+        sessaoId={
+          sessaoId
+        }
+
+        slots={
+          fotosBaseSlots
+        }
+
+        fotos={
+          fotosBase
+        }
+
+        carregando={
+          carregandoFotosBase
+        }
+
+        onChange={
+          alterarFotoBase
+        }
+
+        onVoltar={
+          voltarComRascunho
+        }
+
+        onContinuar={() =>
+          setEtapaFotosBaseConcluida(
+            true
+          )
+        }
+      />
+    )
+  }
 
   if (revisando) {
     return (

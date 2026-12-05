@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { createLocalChecklistDraftRepository } from '@/lib/checklist-drafts/local-storage'
 import type { FinalizarChecklistInput } from '@/lib/actions/checklists'
 import { CorruptedChecklistAttemptError, readChecklistAttempt } from '@/lib/checklist-submission-attempt'
 import { enviarChecklistOnline, obterDonoDaTentativa } from '@/lib/enviar-checklist-online'
@@ -32,6 +33,14 @@ export function ChecklistSubmissionRecovery({ mobile = false }: { mobile?: boole
     setBusy(true)
     setMessage('')
     try {
+      const owner = await obterDonoDaTentativa()
+      if (attempt.checklist_id) {
+        const draft = await createLocalChecklistDraftRepository(window.localStorage).get(owner, attempt.checklist_id)
+        if (draft?.payload.phase === 'submitting') {
+          router.push('/mobile/checklists')
+          return
+        }
+      }
       const result = await enviarChecklistOnline(attempt)
       if (!result.ok) {
         if (result.rolledBack) setAttempt(null)
