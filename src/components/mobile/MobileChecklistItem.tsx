@@ -361,6 +361,7 @@ export function MobileChecklistItem({
 
 
             <FotoUpload
+              draftSlot={{ kind: 'answer', id: item.id, label: item.nome }}
               bucket="checklist-fotos"
 
               pasta={
@@ -1351,6 +1352,7 @@ export function MobileChecklistItem({
                 <div className="border-t border-slate-200 p-3">
 
                   <FotoUpload
+                    draftSlot={{ kind: 'answer', id: item.id, label: item.nome }}
                     bucket="checklist-fotos"
 
                     pasta={

@@ -30,6 +30,7 @@ import {
 import {
   MobileChecklistWizard,
 } from './MobileChecklistWizard'
+import { MobileDraftPhotoScope } from './MobileDraftPhotoScope'
 import { MobileDriverPicker } from './MobileDriverPicker'
 import { getBrowserChecklistDraftRepository } from '@/lib/checklist-drafts/indexed-db'
 import { assertMobileDraftResume, decodeMobileDraftSnapshot, type MobileDraftHeader } from '@/lib/checklist-drafts/mobile-snapshot'
@@ -960,15 +961,12 @@ export function MobileChecklistClient({
   if (wizard) {
 
     return (
-      <MobileChecklistWizard
-        key={wizard.draft.id}
-        {...wizard}
-        onVoltar={() =>
-          setWizard(
-            null
-          )
-        }
-      />
+      <MobileDraftPhotoScope key={wizard.draft.id} userId={wizard.draft.userId} draftId={wizard.draft.id}>
+        <MobileChecklistWizard
+          {...wizard}
+          onVoltar={() => setWizard(null)}
+        />
+      </MobileDraftPhotoScope>
     )
   }
 

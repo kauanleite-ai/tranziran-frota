@@ -254,6 +254,7 @@ export function MobileChecklistBasePhotos({
                 <div className="p-4">
 
                   <FotoUpload
+                    draftSlot={{ kind: 'base', id: slot.id, label: slot.nome }}
                     bucket="checklist-fotos"
                     pasta={
                       `${veiculoId}/inicial-mobile-${sessaoId}/base/${slot.codigo}`

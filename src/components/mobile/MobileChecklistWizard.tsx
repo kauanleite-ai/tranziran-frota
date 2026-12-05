@@ -1,5 +1,6 @@
 'use client'
 
+import { useDraftPhotoScope } from './MobileDraftPhotoScope'
 import { semFotosDaTentativa } from '@/lib/checklist-finalization-result'
 import { getBrowserChecklistDraftRepository } from '@/lib/checklist-drafts/indexed-db'
 import { createMobileDraftSession } from '@/lib/checklist-drafts/mobile-session'
@@ -15,6 +16,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react'
@@ -596,9 +598,15 @@ const [
   }), [veiculoId, motoristaId, checklistPerfilId, perfilCodigo, contextoId, templateVersionId, tipo, km, kmOrigem, kmLeituraId, kmJustificativa, dataHoraInicio,
     categoriaAtualIndex, revisando, etapaFotosBaseConcluida, observacoesGerais, respostas, validacoesSelecionadas, fotosBase, avariasVisuais])
 
+  const photoScope = useDraftPhotoScope()
+  const refreshPhotos = photoScope?.refresh
+  const registerPhotoFlush = photoScope?.registerFlush
   const persistirRascunho = useCallback(async () => {
     await draftSession.saveEditing(captureDraft())
-  }, [draftSession, captureDraft])
+    await refreshPhotos?.()
+  }, [draftSession, captureDraft, refreshPhotos])
+
+  useLayoutEffect(() => registerPhotoFlush?.(persistirRascunho), [registerPhotoFlush, persistirRascunho])
 
   const salvarRascunho = useCallback(async () => {
     try {
@@ -625,6 +633,7 @@ const [
   }, [persistirRascunho, envioPendente, finalizando])
 
   async function voltarComRascunho() {
+    if (photoScope?.busy) { toastError('Aguarde a gravação da foto no dispositivo.'); return }
     if (!sendingRef.current && await salvarRascunho()) onVoltar()
   }
 
@@ -1306,6 +1315,10 @@ const [
 
   async function finalizar() {
     if (sendingRef.current || envioPendente) return
+    if (photoScope && (!photoScope.ready || photoScope.busy || photoScope.photos.length > 0)) {
+      toastError('Verifique as fotos locais antes de confirmar o checklist.')
+      return
+    }
     if (!requisitosDeEnvioAtendidos()) {
       setRevisando(false)
       return

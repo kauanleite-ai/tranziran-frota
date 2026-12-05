@@ -524,6 +524,7 @@ export function ChecklistAvariasVisual({
                                     <div className="mt-2">
 
                                       <FotoUpload
+                                        draftSlot={{ kind: 'damage', id: avaria.local_id, label: avaria.zona_nome || 'Avaria' }}
                                         bucket="checklist-fotos"
                                         pasta={
                                           `${pastaStorage}/${avaria.local_id}`
